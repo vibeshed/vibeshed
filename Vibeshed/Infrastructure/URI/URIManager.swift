@@ -15,6 +15,7 @@ final class URIManager {
 
     private var currentConfig: URLRoutingConfig = .init()
     private var previousDefaultBrowser: String?
+    private let browserChoices = BrowserChoiceHistory()
 
     init(
         eventBus: EventBus,
@@ -235,7 +236,9 @@ final class URIManager {
     // MARK: - Browser Chooser
 
     private func showBrowserChooser(for url: URL) {
-        let actions = BrowserChooserBuilder(url: url, defaultBundleID: resolveDefaultBundleID()).actions()
+        let actions = BrowserChooserBuilder(
+            url: url, defaultBundleID: resolveDefaultBundleID(), choices: browserChoices
+        ).actions()
         if actions.isEmpty {
             Log.uri.warning("No browsers found for chooser, falling back")
             openInDefaultBrowser(url)
@@ -374,69 +377,6 @@ extension URIManager {
         } catch {
             Log.uri
                 .error("Action \(actionID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-}
-
-// MARK: - Browser Chooser Rows
-
-/// Builds the browser-chooser rows for a URL: one per installed browser, or one per
-/// profile for a Chromium browser that has several. The default browser sorts first.
-private struct BrowserChooserBuilder {
-    let url: URL
-    let defaultBundleID: String?
-
-    func actions() -> [any Action] {
-        let installed = BrowserRegistry.all.filter {
-            BrowserRegistry.isInstalled($0.bundleID)
-        }
-        let sorted = installed.sorted { lhs, rhs in
-            let lhsDefault = lhs.bundleID == defaultBundleID
-            let rhsDefault = rhs.bundleID == defaultBundleID
-            if lhsDefault != rhsDefault { return lhsDefault }
-            return lhs.name < rhs.name
-        }
-
-        var actions: [any Action] = []
-        for browser in sorted {
-            let profiles = browser.isChromium
-                ? ChromiumProfileDiscovery.discoverProfiles(bundleID: browser.bundleID)
-                : []
-            if profiles.count > 1 {
-                for profile in profiles {
-                    let keywords = [browser.name.lowercased(), profile.displayName.lowercased()]
-                    actions.append(action(for: browser, profile: profile, keywords: keywords, index: actions.count))
-                }
-            } else {
-                let keywords = [browser.name.lowercased()]
-                actions.append(action(for: browser, profile: profiles.first, keywords: keywords, index: actions.count))
-            }
-        }
-        return actions
-    }
-
-    private func action(
-        for browser: BrowserEntry,
-        profile: ChromiumProfile?,
-        keywords: [String],
-        index: Int
-    ) -> URLChooserAction {
-        let isDefault = browser.bundleID == defaultBundleID
-        let url = url
-        let bundleID = browser.bundleID
-        let dir = profile?.directoryName
-        return URLChooserAction(
-            id: ActionID(module: "url", name: "open.\(index)"),
-            title: profile.map { "\(browser.name) — \($0.displayName)" } ?? browser.name,
-            subtitle: url.absoluteString,
-            iconName: "globe",
-            relevanceScore: (isDefault ? 0.95 : 0.8) - Double(index) * 0.001,
-            keywords: keywords,
-            browserBundleID: bundleID,
-            profileDirectory: dir
-        ) { _ in
-            try BrowserRegistry.open(url: url, browser: bundleID, profile: dir)
-            return .dismiss
         }
     }
 }
