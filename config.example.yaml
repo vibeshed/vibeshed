@@ -945,7 +945,10 @@ layoutCorrection:
 # browser. URLs matching a rule open directly in the configured browser/profile.
 # URLs that don't match any rule show a picker with installed browsers so you
 # can choose where to open the link. Chromium browser profiles are discovered
-# automatically.
+# automatically. The browser (and profile) you last picked for a site's origin
+# (scheme, host and port, e.g. https://github.com) comes first the next time a
+# link from that origin shows the chooser; picks are kept in
+# ~/.config/vibeshed/browser-choices.json.
 #
 # Zoom meeting links (https://*.zoom.us/j/...) are handled before any of the
 # above: if Zoom is installed, they always launch the Zoom app directly and
@@ -959,7 +962,7 @@ layoutCorrection:
 # ---------------------------------------------------------------------------
 urlRouting:
   registerAsDefaultBrowser: true
-  defaultBrowser: "safari"    # Pre-selected in the browser chooser picker
+  defaultBrowser: "safari"    # Pre-selected in the browser chooser, unless you picked another for the origin
   # defaultProfile: "Default"  # Optional: default Chromium profile for rules without explicit profile
   rules:
     # URLs matching rules open directly without showing the chooser
