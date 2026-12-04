@@ -5,8 +5,8 @@ import OSLog
 /// pipeline, coalesced previews, and a cancelled preview session put back as it was.
 actor FontApplier {
     static let targets: [any FontTarget] = [
-        ITermFontTarget(), GhosttyFontTarget(), TerminalFontTarget(), VSCodeFontTarget(), ZedFontTarget(),
-        JetBrainsFontTarget(),
+        ITermFontTarget(), GhosttyFontTarget(), RexFontTarget(), TerminalFontTarget(), VSCodeFontTarget(),
+        ZedFontTarget(), JetBrainsFontTarget(),
     ]
 
     private let log = Log.module("theme")
@@ -29,8 +29,11 @@ actor FontApplier {
 
     // MARK: - Public
 
-    func apply(_ font: ResolvedFont, config: ThemeConfig) async -> [ThemeApplier.Result] {
-        await serialized { await self.performApply(font, config: config) }
+    /// Applies `font` to every enabled target, or only to those in `only`.
+    func apply(
+        _ font: ResolvedFont, config: ThemeConfig, only: Set<ThemeTargetID>? = nil
+    ) async -> [ThemeApplier.Result] {
+        await serialized { await self.performApply(font, config: config, only: only) }
     }
 
     /// Previews `font`. `isCurrent` means it's what is already applied: until something
@@ -61,12 +64,15 @@ actor FontApplier {
         return await task.value
     }
 
-    private func performApply(_ font: ResolvedFont, config: ThemeConfig) async -> [ThemeApplier.Result] {
+    private func performApply(
+        _ font: ResolvedFont, config: ThemeConfig, only: Set<ThemeTargetID>?
+    ) async -> [ThemeApplier.Result] {
         previewSession = nil
         // First, so profiles the theme rebuilds meanwhile already carry the new font.
         CommittedFont.save(font)
         let request = FontApplyRequest(font: font, config: config, isPreview: false)
-        let results = await run(request, Self.enabledTargets(config: config))
+        let targets = Self.enabledTargets(config: config).filter { only?.contains($0.id) ?? true }
+        let results = await run(request, targets)
         for result in results {
             let line = "Font \(font.name) → \(result.target): \(String(describing: result.outcome))"
             log.info("\(line, privacy: .public)")

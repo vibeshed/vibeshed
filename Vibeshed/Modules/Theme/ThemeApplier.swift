@@ -20,7 +20,7 @@ actor ThemeApplier {
     static let targets: [any ThemeTarget] = [
         AppearanceTarget(), AccentTarget(), FolderColorTarget(), IconStyleTarget(), GlassTarget(), MenuBarTarget(),
         PointerTarget(), WallpaperTarget(),
-        ITermTarget(), GhosttyTarget(), TerminalTarget(), VSCodeTarget(), ZedTarget(), JetBrainsTarget(),
+        ITermTarget(), GhosttyTarget(), RexTarget(), TerminalTarget(), VSCodeTarget(), ZedTarget(), JetBrainsTarget(),
         NeovimTarget(), ClaudeCodeTarget(), BatTarget(), LsdTarget(), MicroTarget(), BtopTarget(), GitHubWebTarget(),
         TemplatesTarget(), HooksTarget(),
     ]

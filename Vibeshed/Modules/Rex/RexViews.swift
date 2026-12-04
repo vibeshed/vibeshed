@@ -4,7 +4,10 @@ import SwiftUI
 /// output and the ports it listens on (fetched once the preview shows); a session's
 /// tabs and their panes; a host's endpoints.
 struct RexPreviewView: View {
-    let action: RexAction
+    let title: String
+    let subtitle: String
+    let iconName: String?
+    let appIconPath: String?
     let item: RexItem
 
     @State private var output: String?
@@ -13,39 +16,58 @@ struct RexPreviewView: View {
     /// Lines of output shown, from the end.
     static let outputLines = 18
 
+    init(action: RexAction, item: RexItem) {
+        self.init(
+            title: action.title, subtitle: action.subtitle, iconName: action.iconName,
+            appIconPath: action.appIconPath, item: item
+        )
+    }
+
+    /// For what isn't a row, such as a step's option in Navigate Rex.
+    init(title: String, subtitle: String, iconName: String?, appIconPath: String?, item: RexItem) {
+        self.title = title
+        self.subtitle = subtitle
+        self.iconName = iconName
+        self.appIconPath = appIconPath
+        self.item = item
+    }
+
     var body: some View {
         PreviewLayout(moduleName: "rex") {
-            PreviewHeader(title: action.title, subtitle: action.subtitle) {
+            PreviewHeader(title: title, subtitle: subtitle) {
                 hero
             }
             details
         }
-        .task(id: livePaneID) {
-            guard let paneID = livePaneID else { return }
-            async let text = try? RexManager.capture(paneID: paneID)
-            async let listening = try? RexManager.cli().ports(pane: paneID)
+        .task(id: livePane) {
+            guard let livePane else { return }
+            let pane = RexRef.decode(livePane)
+            async let text = try? RexManager.capture(paneID: pane.id, host: pane.host)
+            async let listening = try? RexManager.ports(paneID: pane.id, host: pane.host)
             output = await text.map { Self.tail($0, lines: Self.outputLines) }
             ports = await listening ?? []
         }
     }
 
-    /// The pane whose output the preview shows: the row's pane, or a session's only one.
-    private var livePaneID: String? {
+    /// The pane whose output the preview shows, as a `RexRef`: the row's pane, or a
+    /// session's only one.
+    private var livePane: String? {
         switch item {
-        case let .pane(pane, _, _): pane.id
-        case let .session(session): session.panes.count == 1 ? session.panes.first?.id : nil
+        case let .pane(pane, _, session): RexRef.encode(pane.id, host: session.host)
+        case let .session(session):
+            session.panes.count == 1 ? session.panes.first.map { RexRef.encode($0.id, host: session.host) } : nil
         case .remoteSession, .host: nil
         }
     }
 
     private var hero: some View {
         Group {
-            if let path = action.appIconPath {
+            if let path = appIconPath {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: path))
                     .resizable()
                     .aspectRatio(contentMode: .fit)
             } else {
-                Image(systemName: action.iconName ?? "terminal")
+                Image(systemName: iconName ?? "terminal")
                     .font(.system(size: 56))
                     .foregroundStyle(.secondary)
             }
@@ -58,6 +80,7 @@ struct RexPreviewView: View {
         switch item {
         case let .pane(pane, tab, session):
             VStack(alignment: .leading, spacing: 8) {
+                hostRow(session.host)
                 PreviewMetadataRow(icon: "rectangle.stack", label: "Session", value: session.label)
                 PreviewMetadataRow(icon: "macwindow", label: "Tab", value: tab.displayName)
                 paneRows(pane)
@@ -65,6 +88,7 @@ struct RexPreviewView: View {
             outputView
         case let .session(session):
             VStack(alignment: .leading, spacing: 8) {
+                hostRow(session.host)
                 if session.panes.count == 1, let pane = session.panes.first {
                     paneRows(pane)
                 } else {
@@ -89,6 +113,13 @@ struct RexPreviewView: View {
                     PreviewMetadataRow(icon: "network", label: "Endpoint", value: endpoint)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func hostRow(_ host: String?) -> some View {
+        if let host {
+            PreviewMetadataRow(icon: "server.rack", label: "Host", value: host)
         }
     }
 
@@ -134,7 +165,7 @@ struct RexPreviewView: View {
     }
 
     /// The last `lines` lines, without the blank ones a prompt leaves at the end.
-    static func tail(_ text: String, lines: Int) -> String {
+    nonisolated static func tail(_ text: String, lines: Int) -> String {
         var all = text.split(separator: "\n", omittingEmptySubsequences: false)
         while let last = all.last, last.allSatisfy(\.isWhitespace) {
             all.removeLast()

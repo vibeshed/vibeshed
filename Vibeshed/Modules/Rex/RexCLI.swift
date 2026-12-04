@@ -60,10 +60,20 @@ struct RexCLI: Sendable {
         try await run(["api", "call", method, String(bytes: arguments, encoding: .utf8) ?? "{}"], server: server)
     }
 
-    /// Asks Rex.app to perform one of its actions with arguments. Throws
+    /// Asks Rex.app on this Mac to perform one of its actions with arguments. Throws
     /// `.remoteControlOff` while the app doesn't accept them.
     func perform(_ action: String, args: [String: String]) async throws {
-        try await run(["do", "--json", action, "--args", Self.json(args)])
+        let client = await localAppClient().map { ["-C", $0] } ?? []
+        try await run(client + ["do", "--json", action, "--args", Self.json(args)])
+    }
+
+    /// This Mac's Rex.app as its server knows it. Named, because the server refuses an
+    /// action meant for "the" app while more than one is connected: Rex on another Mac
+    /// using this one as a host, or Rex.app's second connection in its first seconds.
+    func localAppClient() async -> String? {
+        let pids = RexApp.processIDs
+        guard !pids.isEmpty, let data = try? await run(["client", "list", "--json"]) else { return nil }
+        return RexParser.appClient(data, processIDs: pids)
     }
 
     /// Types `text` into a pane, as if pasted; `pressReturn` adds Return after it.

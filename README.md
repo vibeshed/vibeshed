@@ -153,7 +153,7 @@ The app watches the config file for changes and hot-reloads automatically.
 | **JetBrains** | Search and open IDE projects |
 | **ITerm** | Session listing, command execution, new tabs |
 | **Ghostty** | Focus open terminals, new windows/tabs, quick commands, config reload (Ghostty 1.3+) |
-| **Rex** | Go to Rex sessions and panes (agents waiting on you first), remote hosts, new sessions/tabs, commands, layouts, send text to a pane |
+| **Rex** | Go to Rex sessions and panes (agents waiting on you first), step through host › session › tab, remote hosts, new sessions/tabs, commands, layouts, send text to a pane |
 | **Terminal** | New Terminal.app windows, Run Command, quick commands |
 | **Claude** | Resume Claude Code/Desktop sessions, start new ones, jump to sessions awaiting input |
 | **Codex** | Resume Codex threads with project/branch/model context (threads on SSH hosts too, as Codex Desktop lists them), start new sessions |
@@ -194,6 +194,7 @@ Themes that come as a light/dark pair (Catppuccin Latte and Mocha, Tokyo Night D
 | `wallpaper` | Theme image, or one generated from the palette in one of 42 styles | ✓ |
 | `iterm` | Every open session, plus a "Vibeshed" profile (your default profile's settings, theme colours) made the default, so new windows and restarts keep the theme | ✓ |
 | `ghostty` | Generated `themes/Vibeshed`, selected with `theme =` in your config; open terminals reload on SIGUSR2 (Ghostty 1.2+) | ✓ |
+| `rex` | Imported as Rex's "Vibeshed Light" or "Vibeshed Dark" theme and selected for that appearance (needs Rex's Remote Control on; applied when Rex opens if it was closed) | ✓ |
 | `terminal` | Terminal.app: a "Vibeshed" profile (your default profile's settings, theme colours) made the default and startup profile; open tabs get background, text and cursor colours live, ANSI colours when Terminal next launches | partly |
 | `vscode` | VS Code, Insiders, Cursor, Windsurf, VSCodium via a generated theme extension | ✓* |
 | `zed` | Generated `themes/vibeshed.json`, selected in settings | ✓* |
@@ -209,7 +210,7 @@ Themes that come as a light/dark pair (Catppuccin Latte and Mocha, Tokyo Night D
 
 `icons`, `glass` and `menubar` only change anything for themes with an opinion: the classic desktops (BeOS, Mac OS 9, Windows 95, …) show a menu bar background and fully tinted glass, as their solid chrome did; colorless palettes (Vantablack, White, Solitude) use clear icons; one-hue palettes (Hackerman, Lumon, Matte Black, Osaka Jade) tint the icons in their accent. `theme/fromWallpaper` picks them from the picture: a menu bar background when the strip under the menu bar is busy, glass tinted in step with how busy the whole picture is, and tinted icons when it's essentially one hue. Every other theme gives you back your own settings, unless you changed one yourself after a theme did. Set them per theme with `macosGlass` (`clear`, `tinted` or 0–1), `macosIconStyle` (`default`, `dark`, `clear`, `tinted`, `clear-dark`, …) and `macosMenuBarBackground` (`true`/`false`). They go through the same private macOS calls System Settings makes (SkyLight, and AppKit's Liquid Glass setting), so a future macOS can change them; each is read back after it's set, and skipped where it isn't available.
 
-The picker and the window focus border follow the theme's accent too. Terminal tools that use the 16 ANSI colours (e.g. fzf with `--color=hl:4,…`) need no target at all: they follow the terminal palette (iTerm, Ghostty) live. For bat, select the generated theme once with `--theme=Vibeshed`; for Neovim, with `vim.cmd.colorscheme("vibeshed")` (or LazyVim's `opts = { colorscheme = "vibeshed" }`).
+The picker and the window focus border follow the theme's accent too. Terminal tools that use the 16 ANSI colours (e.g. fzf with `--color=hl:4,…`) need no target at all: they follow the terminal palette (iTerm, Ghostty, Rex) live. For bat, select the generated theme once with `--theme=Vibeshed`; for Neovim, with `vim.cmd.colorscheme("vibeshed")` (or LazyVim's `opts = { colorscheme = "vibeshed" }`).
 
 Themes use [Omarchy](https://omarchy.org)'s `colors.toml` key names (`background`, `accent`, `bright_blue`, `color0`…`color15`, …); only background, foreground and the six base hues are required. 73 built-ins: Catppuccin, Tokyo Night, Rosé Pine, Kanagawa, Gruvbox, Everforest, Nord, Solarized, GitHub, Ayu, Nightfox, Flexoki, Melange, One Dark/Light, Dracula, Monokai Pro, Night Owl, Poimandres, Vesper, Moonfly, Sonokai, Iceberg, Vague, plus Omarchy's own (Osaka Jade, Ristretto, Matte Black, Retro 82, Lumon, …) and classic desktops — BeOS, OS/2 Warp, OS/2 Text Mode and NeXTSTEP, with colors taken from the systems themselves, plus System 7, Mac OS 8, Mac OS 9 and the Hi-Tech appearance from Mac OS 8.5's betas (Platinum greys and the Macintosh 16-color palette; the highlight and desktop colors are inspired rather than measured), and Windows 95, Windows XP (Luna), Amiga Workbench 1.3 and 3.1 (every color in the Amiga's 12-bit palette) and QNX Photon (its window manager's default title colors and the QNX 6.2 demo CD's desktop). The community and Omarchy palettes are regenerated from their sources by `scripts/generate-builtin-themes.py`. Define your own in config (optionally `base:` another theme), or drop Omarchy theme folders into `~/.config/vibeshed/themes/`:
 
@@ -238,6 +239,7 @@ The resolved palette is also exported to `~/Library/Application Support/Vibeshed
 |--------|--------------|-------|
 | `iterm` | Font of the "Vibeshed" profile, keeping the weight and size of your default profile's font | ✓ |
 | `ghostty` | The first `font-family` in your config (later ones stay as fallbacks) | ✓ |
+| `rex` | Rex's terminal font (needs Remote Control on; set when Rex opens if it was closed) | ✓ |
 | `terminal` | Font of every open tab and of the "Vibeshed" profile, keeping your size and weight | ✓ |
 | `vscode` | `editor.fontFamily`, and `terminal.integrated.fontFamily` if you set one; fallback fonts are kept | ✓ |
 | `zed` | `buffer_font_family`, `ui_font_family` when it matched the buffer font, `terminal.font_family` if set | ✓ |

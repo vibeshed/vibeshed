@@ -20,6 +20,11 @@ enum RexApp {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
     }
 
+    /// Rex.app's processes on this Mac (one, unless it's being relaunched).
+    static var processIDs: Set<pid_t> {
+        Set(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map(\.processIdentifier))
+    }
+
     /// The `rex` CLI, which isn't on PATH unless the user linked it: the copy inside
     /// Rex.app first, then the one the app installs for the server it runs.
     static var cliURL: URL? {

@@ -2,11 +2,18 @@ import Foundation
 
 // MARK: - Fixed actions
 
-/// Actions that don't depend on what's open in Rex: new sessions and tabs, commands,
-/// layouts, sending text, closing a session, reloading init.lua.
+/// Actions that don't depend on what's open in Rex: navigating it, new sessions and
+/// tabs, commands, layouts, sending text, closing a session, reloading init.lua.
+/// `snapshot` is what Navigate Rex goes by when it runs.
 extension RexModule {
-    static func fixedActions(config: RexConfig, hasHosts: Bool, appIcon: String?) -> [RexAction] {
+    static func fixedActions(
+        config: RexConfig,
+        hasHosts: Bool,
+        appIcon: String?,
+        snapshot: @escaping @Sendable () async -> RexSnapshot = { RexSnapshot() }
+    ) -> [RexAction] {
         var actions = [
+            navigateAction(hasHosts: config.showHosts && hasHosts, appIcon: appIcon, snapshot: snapshot),
             newSessionAction(appIcon: appIcon),
             newTabAction(appIcon: appIcon),
             runCommandAction(appIcon: appIcon),
@@ -15,7 +22,7 @@ extension RexModule {
             reloadConfigAction(appIcon: appIcon),
         ]
         if config.showHosts, hasHosts {
-            actions.insert(newSessionOnHostAction(appIcon: appIcon), at: 1)
+            actions.insert(newSessionOnHostAction(appIcon: appIcon), at: 2)
         }
         return actions
             + commandActions(config.commands, appIcon: appIcon)
@@ -119,10 +126,11 @@ extension RexModule {
                 ),
             ]
         ) { values in
-            guard let pane = values[paneParameterID], let text = values["text"], !text.isEmpty else {
+            guard let ref = values[paneParameterID], let text = values["text"], !text.isEmpty else {
                 return .keepOpen
             }
-            try await RexManager.send(text, toPane: pane)
+            let pane = RexRef.decode(ref)
+            try await RexManager.send(text, toPane: pane.id, host: pane.host)
             return .dismiss
         }
     }
@@ -131,7 +139,7 @@ extension RexModule {
         RexAction(
             id: ActionID(module: "rex", name: "closeSession"),
             title: "Close Session",
-            subtitle: "Close a Rex session and its programs (Rex can reopen it for a minute)",
+            subtitle: "Close a Rex session and end its programs",
             iconName: "xmark.rectangle",
             appIconPath: appIcon,
             relevanceScore: 0.6,
@@ -143,8 +151,9 @@ extension RexModule {
                 ),
             ]
         ) { values in
-            guard let session = values[sessionParameterID] else { return .keepOpen }
-            try await RexManager.kill(sessionID: session)
+            guard let ref = values[sessionParameterID] else { return .keepOpen }
+            let session = RexRef.decode(ref)
+            try await RexManager.kill(sessionID: session.id, host: session.host)
             return .dismiss
         }
     }

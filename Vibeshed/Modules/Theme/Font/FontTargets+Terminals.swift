@@ -173,3 +173,43 @@ struct TerminalFontTarget: FontTarget {
         }
     }
 }
+
+// MARK: - Rex
+
+/// Rex: sets its terminal font (Settings › Terminal), which every pane takes live. Like
+/// its theme, only while Rex runs with Remote Control on; a font switched to while it's
+/// closed is set once it opens. Not previewed while Rex is on its default font: no
+/// action puts that back.
+struct RexFontTarget: FontTarget {
+    let id = ThemeTargetID.rex
+    let displayName = "Rex"
+    var supportsPreview: Bool {
+        true
+    }
+
+    func apply(_ request: FontApplyRequest) async -> ThemeTargetOutcome {
+        guard RexApp.isInstalled else { return .skipped("not installed") }
+        guard RexApp.isRunning, let cli = RexCLI.locate() else { return .skipped("not running") }
+        let family = request.font.terminalFamily
+        let current = RexPreferences.terminalFont
+        guard current != family else { return .applied() }
+        guard current != nil || !request.isPreview else { return .skipped("no way back to Rex's default font") }
+        do {
+            try await RexPreferences.setFont(family, cli: cli)
+            return .applied()
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    func snapshot(config _: ThemeConfig) async -> ThemeRestore? {
+        guard RexApp.isRunning, let cli = RexCLI.locate(), let family = RexPreferences.terminalFont else {
+            return nil
+        }
+        return { try? await RexPreferences.setFont(family, cli: cli) }
+    }
+
+    func currentFamily(config _: ThemeConfig) -> String? {
+        RexApp.isInstalled ? RexPreferences.terminalFont : nil
+    }
+}

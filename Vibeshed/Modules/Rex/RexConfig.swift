@@ -11,7 +11,8 @@ struct RexConfig: Codable, Sendable, Equatable {
     /// its session row. False lists sessions only.
     var listPanes = true
 
-    /// Rows for saved remote hosts and the sessions Rex.app has open on them.
+    /// Rows for saved remote hosts, and their sessions and panes like this Mac's (from
+    /// each host's own server, or Rex.app's list when that can't be reached).
     var showHosts = true
 
     /// Rex's own command palette (its actions that take no arguments) as rows.

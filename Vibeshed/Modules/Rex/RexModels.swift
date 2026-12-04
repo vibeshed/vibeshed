@@ -8,9 +8,18 @@ struct RexSession: Sendable, Equatable, Decodable {
     /// The tab the session shows when it's opened.
     let activeTabID: String?
     let tabs: [RexTab]
+    /// The label of the saved host whose server runs it; nil on this Mac's server.
+    var host: String?
 
     var panes: [RexPane] {
         tabs.flatMap(\.panes)
+    }
+
+    /// The session as listed from `host`'s server.
+    func on(_ host: String) -> RexSession {
+        var session = self
+        session.host = host
+        return session
     }
 
     /// The most pressing status any of its panes reports.
@@ -23,11 +32,12 @@ struct RexSession: Sendable, Equatable, Decodable {
         case activeTabID = "active"
     }
 
-    init(id: String, label: String, activeTabID: String?, tabs: [RexTab]) {
+    init(id: String, label: String, activeTabID: String?, tabs: [RexTab], host: String? = nil) {
         self.id = id
         self.label = label
         self.activeTabID = activeTabID
         self.tabs = tabs
+        self.host = host
     }
 
     init(from decoder: Decoder) throws {
@@ -222,7 +232,21 @@ struct RexHost: Sendable, Equatable {
     let endpoints: [String]
 }
 
-/// A session on a saved host, as Rex.app lists it.
+/// A session or pane as one string, for a parameter value: its id, after `<host>|` when
+/// it's on a saved host. Ids never contain `|`, so the last one splits them.
+enum RexRef {
+    static func encode(_ id: String, host: String?) -> String {
+        host.map { "\($0)|\(id)" } ?? id
+    }
+
+    static func decode(_ ref: String) -> (id: String, host: String?) {
+        guard let bar = ref.lastIndex(of: "|") else { return (ref, nil) }
+        return (String(ref[ref.index(after: bar)...]), String(ref[..<bar]))
+    }
+}
+
+/// A session on a saved host, as Rex.app lists it: what's shown for a host whose own
+/// server the CLI couldn't reach.
 struct RexRemoteSession: Sendable, Equatable {
     let id: String
     let name: String
@@ -246,12 +270,25 @@ enum RexParser {
         try JSONDecoder().decode(RexListingReply.self, from: data).sessions
     }
 
-    /// `rex hosts list --json`: the saved hosts, without this Mac's own server.
+    /// `rex hosts list --json`: the saved hosts, without this Mac's own server (`home`).
+    /// Each entry wraps the host with where it came from: `{"host": {…}, "from", "held"}`.
     static func hosts(_ data: Data) throws -> [RexHost] {
         try JSONDecoder().decode(RexHostList.self, from: data).hosts?.compactMap { entry in
-            guard let label = entry.label, !label.isEmpty else { return nil }
-            return RexHost(label: label, endpoints: entry.endpoints ?? entry.endpoint.map { [$0] } ?? [])
+            guard let host = entry.host, let label = host.label, !label.isEmpty else { return nil }
+            return RexHost(label: label, endpoints: host.endpoints ?? [])
         } ?? []
+    }
+
+    /// The id of the app client `rex client list --json` lists for one of `processIDs`:
+    /// the one showing sessions, as Rex.app keeps a second connection of its own. A client
+    /// whose app quit or dropped its connection stays listed for a while as `lost`.
+    static func appClient(_ data: Data, processIDs: Set<pid_t>) -> String? {
+        let clients = (try? JSONDecoder().decode(RexClientList.self, from: data))?.clients ?? []
+        let local = clients.filter { client in
+            client.info?.kind == "app" && (client.connectionState ?? "connected") == "connected"
+                && client.principal?.pid.map(processIDs.contains) == true
+        }
+        return (local.first { !($0.sessionIDs ?? []).isEmpty } ?? local.first)?.id
     }
 
     /// `RexApp.remoteSessionsScript`'s tab-separated lines.
@@ -289,12 +326,44 @@ private struct RexListingReply: Decodable {
 
 private struct RexHostList: Decodable {
     struct Entry: Decodable {
-        let label: String?
-        let endpoints: [String]?
-        let endpoint: String?
+        let host: RexHostRecord?
     }
 
     let hosts: [Entry]?
+}
+
+private struct RexClientList: Decodable {
+    let clients: [RexClient]?
+}
+
+/// A program connected to a Rex server: `{"client_id", "info": {"kind"}, "principal":
+/// {"pid"}, "connection_state", "session_ids"}`.
+private struct RexClient: Decodable {
+    let id: String
+    let info: RexClientInfo?
+    let principal: RexClientPrincipal?
+    let connectionState: String?
+    let sessionIDs: [String]?
+
+    private enum CodingKeys: String, CodingKey {
+        case info, principal
+        case id = "client_id"
+        case connectionState = "connection_state"
+        case sessionIDs = "session_ids"
+    }
+}
+
+private struct RexClientInfo: Decodable {
+    let kind: String?
+}
+
+private struct RexClientPrincipal: Decodable {
+    let pid: pid_t?
+}
+
+private struct RexHostRecord: Decodable {
+    let label: String?
+    let endpoints: [String]?
 }
 
 extension KeyedDecodingContainer {

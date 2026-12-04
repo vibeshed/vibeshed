@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - Rows
 
-/// Rows for what's in Rex: sessions, the panes of sessions with more than one, remote
-/// sessions and hosts, and Rex's own actions.
+/// Rows for what's in Rex: sessions on this Mac and on saved hosts, the panes of
+/// sessions with more than one, the hosts, and Rex's own actions.
 extension RexModule {
     static func rows(_ snapshot: RexSnapshot, config: RexConfig, appIcon: String?) -> [RexAction] {
         let sessions = Array(snapshot.sessions.prefix(config.maxResults))
@@ -23,7 +23,13 @@ extension RexModule {
                 remoteSessionRow(session, index: index, appIcon: appIcon)
             }
             rows += snapshot.hosts.map { host in
-                hostRow(host, sessions: snapshot.remoteSessions.filter { $0.hostName == host.label }, appIcon: appIcon)
+                hostRow(
+                    host,
+                    sessions: snapshot.sessions.filter { $0.host == host.label },
+                    unlisted: snapshot.remoteSessions.filter { $0.hostName == host.label },
+                    config: config,
+                    appIcon: appIcon
+                )
             }
         }
         rows += snapshot.appActions.map { appActionRow($0, appIcon: appIcon) }
@@ -31,7 +37,7 @@ extension RexModule {
     }
 
     static func sessionRow(_ session: RexSession, index: Int, config: RexConfig, appIcon: String?) -> RexAction {
-        var keywords = ["rex", "session", "terminal"] + titleKeywords(session.label)
+        var keywords = ["rex", "session", "terminal"] + titleKeywords(session.label) + hostKeywords(session.host)
         for pane in session.panes {
             keywords += paneKeywords(pane)
         }
@@ -61,7 +67,7 @@ extension RexModule {
         appIcon: String?
     ) -> RexAction {
         let (tab, session) = location
-        let ids = (pane: pane.id, tab: tab.id, session: session.id)
+        let ids = (pane: pane.id, tab: tab.id, session: session.id, host: session.host)
         return RexAction(
             id: ActionID(module: "rex", name: panePrefix + StableID.hash(pane.id)),
             title: pane.displayTitle,
@@ -69,11 +75,12 @@ extension RexModule {
             iconName: "terminal",
             appIconPath: appIcon,
             relevanceScore: max(0.3, 0.9 - Double(index) * 0.02),
-            keywords: ["rex", "pane", "terminal"] + titleKeywords(session.label) + paneKeywords(pane),
+            keywords: ["rex", "pane", "terminal"] + titleKeywords(session.label) + hostKeywords(session.host)
+                + paneKeywords(pane),
             isAwaitingUser: pane.status?.state == .blocked,
             item: .pane(pane, tab: tab, session: session)
         ) { _ in
-            try await RexManager.focus(paneID: ids.pane, tabID: ids.tab, sessionID: ids.session)
+            try await RexManager.focus(paneID: ids.pane, tabID: ids.tab, sessionID: ids.session, host: ids.host)
             return .dismiss
         }
     }
@@ -96,10 +103,17 @@ extension RexModule {
         }
     }
 
-    /// Opens a list of the host's sessions and a new one there.
-    static func hostRow(_ host: RexHost, sessions: [RexRemoteSession], appIcon: String?) -> RexAction {
+    /// Opens a list of the host's sessions and a new one there. `unlisted` are the ones
+    /// Rex.app lists when the host's server couldn't be reached.
+    static func hostRow(
+        _ host: RexHost,
+        sessions: [RexSession],
+        unlisted: [RexRemoteSession],
+        config: RexConfig,
+        appIcon: String?
+    ) -> RexAction {
         let label = host.label
-        let count = sessions.count
+        let count = sessions.count + unlisted.count
         return RexAction(
             id: ActionID(module: "rex", name: hostPrefix + StableID.hash(host.label)),
             title: host.label,
@@ -110,7 +124,8 @@ extension RexModule {
             keywords: ["rex", "host", "remote", "server", "ssh"] + titleKeywords(host.label),
             item: .host(host)
         ) { _ in
-            let rows = sessions.enumerated().map { remoteSessionRow($1, index: $0, appIcon: appIcon) }
+            let rows = sessions.enumerated().map { sessionRow($1, index: $0, config: config, appIcon: appIcon) }
+                + unlisted.enumerated().map { remoteSessionRow($1, index: $0, appIcon: appIcon) }
             return .pushActions(rows + [newSessionOnHostRow(label, appIcon: appIcon)])
         }
     }
@@ -150,7 +165,7 @@ extension RexModule {
 
     /// A session with one pane reads like that pane; a larger one counts its tabs.
     static func sessionSubtitle(_ session: RexSession, showCWD: Bool) -> String {
-        var parts: [String] = []
+        var parts = session.host.map { ["on \($0)"] } ?? []
         if session.panes.count == 1, let pane = session.panes.first {
             if showCWD, let directory = pane.directory, pane.displayTitle != abbreviatePath(directory) {
                 parts.append(abbreviatePath(directory))
@@ -170,7 +185,7 @@ extension RexModule {
 
     /// Where the pane is, then its folder, program and status.
     static func paneSubtitle(_ pane: RexPane, tab: RexTab, session: RexSession, showCWD: Bool) -> String {
-        var parts = ["\(session.label) › \(tab.displayName)"]
+        var parts = [location(tab, in: session)]
         if showCWD, let directory = pane.directory.map(abbreviatePath), directory != pane.displayTitle {
             parts.append(directory)
         }
@@ -181,6 +196,11 @@ extension RexModule {
             parts.append(statusText(status))
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// "session › Tab 2", after its host when it's on one.
+    static func location(_ tab: RexTab, in session: RexSession) -> String {
+        [session.host, session.label, tab.displayName].compactMap(\.self).joined(separator: " › ")
     }
 
     /// "claude: Blocked: permission", or just the summary when no program named itself.
@@ -198,7 +218,11 @@ extension RexModule {
         return keywords.filter { !$0.isEmpty }
     }
 
-    private static func count(_ number: Int, _ noun: String) -> String {
+    private static func hostKeywords(_ host: String?) -> [String] {
+        host.map { ["remote"] + titleKeywords($0) } ?? []
+    }
+
+    static func count(_ number: Int, _ noun: String) -> String {
         "\(number) \(noun)\(number == 1 ? "" : "s")"
     }
 
@@ -215,11 +239,11 @@ extension RexModule {
                 session.tabs.flatMap { tab in
                     tab.panes.map { pane in
                         ParameterOption(
-                            id: pane.id,
+                            id: RexRef.encode(pane.id, host: session.host),
                             label: pane.displayTitle,
-                            subtitle: "\(session.label) › \(tab.displayName)",
+                            subtitle: location(tab, in: session),
                             iconName: "terminal",
-                            keywords: titleKeywords(session.label) + paneKeywords(pane)
+                            keywords: titleKeywords(session.label) + hostKeywords(session.host) + paneKeywords(pane)
                         )
                     }
                 }
@@ -227,11 +251,11 @@ extension RexModule {
         case sessionParameterID:
             snapshot.sessions.map { session in
                 ParameterOption(
-                    id: session.id,
+                    id: RexRef.encode(session.id, host: session.host),
                     label: session.label,
                     subtitle: sessionSubtitle(session, showCWD: true),
                     iconName: "rectangle.stack",
-                    keywords: session.panes.flatMap(paneKeywords)
+                    keywords: hostKeywords(session.host) + session.panes.flatMap(paneKeywords)
                 )
             }
         case hostParameterID:

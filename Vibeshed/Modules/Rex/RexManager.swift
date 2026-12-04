@@ -12,7 +12,10 @@ private let log = Log.module("rex")
 /// server doesn't move it. Only the app's `session.select` action does, and the app
 /// takes actions from other programs only with Remote Control on (Settings › General).
 /// Without it a pane is reached by showing its session, on whichever tab the app last
-/// had there.
+/// had there; the app does follow which pane the server focuses within a tab.
+///
+/// A session or pane on a saved host is reached through that host's server: `host` is
+/// its label, which the CLI takes as `--server`. Nil means this Mac's server.
 enum RexManager {
     enum ManagerError: LocalizedError {
         case notInstalled
@@ -38,6 +41,12 @@ enum RexManager {
         } catch RexCLI.Failure.serverUnreachable {
             return []
         }
+    }
+
+    /// Every session on a saved host's server, tagged with the host. Dials it over the
+    /// host's endpoint (ssh, Tailscale), so it takes as long as that connection does.
+    static func sessions(onHost host: String) async throws -> [RexSession] {
+        try await RexListing.sessions(cli: cli(), server: host).map { $0.on(host) }
     }
 
     static func hosts() async throws -> [RexHost] {
@@ -69,11 +78,11 @@ enum RexManager {
     /// Shows the pane's tab with the pane focused. Returns false when Rex.app could only
     /// show the session (Remote Control off), so the tab may be another.
     @discardableResult
-    static func focus(paneID: String, tabID: String, sessionID: String) async throws -> Bool {
+    static func focus(paneID: String, tabID: String, sessionID: String, host: String? = nil) async throws -> Bool {
         let cli = try cli()
         // Focuses the pane within its tab, the one the app shows once it shows the tab.
         let args = ["session_id": sessionID, "block_id": paneID]
-        _ = try? await cli.api("session.focus_block", arguments: JSONEncoder().encode(args))
+        _ = try? await cli.api("session.focus_block", arguments: JSONEncoder().encode(args), server: host)
         if RexApp.isRunning {
             do {
                 try await cli.perform("session.select", args: ["session_id": sessionID, "window_id": tabID])
@@ -120,19 +129,23 @@ enum RexManager {
 
     // MARK: - Panes and sessions
 
-    static func send(_ text: String, toPane paneID: String) async throws {
-        try await cli().send(text, toPane: paneID, pressReturn: true)
+    static func send(_ text: String, toPane paneID: String, host: String? = nil) async throws {
+        try await cli().send(text, toPane: paneID, pressReturn: true, server: host)
     }
 
-    static func capture(paneID: String) async throws -> String {
-        try await cli().capture(pane: paneID)
+    static func capture(paneID: String, host: String? = nil) async throws -> String {
+        try await cli().capture(pane: paneID, server: host)
     }
 
-    /// Closes the session and its programs. Rex can bring it back for about a minute
-    /// (Reopen Closed, `client.undo_close`).
-    static func kill(sessionID: String) async throws {
-        let arguments = try JSONSerialization.data(withJSONObject: ["session_id": sessionID, "undoable": true])
-        try await cli().api("session.destroy", arguments: arguments)
+    static func ports(paneID: String, host: String? = nil) async throws -> [Int] {
+        try await cli().ports(pane: paneID, server: host)
+    }
+
+    /// Closes the session and ends its programs. For good: Rex holds a closed session
+    /// for undo only when a client attached to it closes it, and the CLI isn't one.
+    static func kill(sessionID: String, host: String? = nil) async throws {
+        let arguments = try JSONSerialization.data(withJSONObject: ["session_id": sessionID])
+        try await cli().api("session.destroy", arguments: arguments, server: host)
     }
 
     static func runLayout(_ path: String) async throws {

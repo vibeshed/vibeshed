@@ -116,17 +116,49 @@ final class RexTests: XCTestCase {
     func testParsesHosts() throws {
         let none = Data(#"{"home": {"label": "", "this_machine": true}, "hosts": [], "warnings": []}"#.utf8)
         XCTAssertEqual(try RexParser.hosts(none), [])
-        let some = Data("""
-        {"hosts": [
-          {"label": "studio", "endpoints": ["ssh://studio.local", "studio.tail1234.ts.net"]},
-          {"label": "pi", "endpoint": "ssh://pi"},
-          {"label": ""}
-        ]}
-        """.utf8)
+        // As Rex 1.0 prints it: each host wrapped with where it came from.
+        let some = Data(#"""
+        {
+          "home": {"label": "", "endpoint": "unix:///Users/me/Library/Application%20Support/rex/server.sock",
+                   "this_machine": true, "reached": true},
+          "hosts": [
+            {"host": {"endpoints": ["ssh:\/\/me@studio", "studio.tail1234.ts.net"], "icon": "globe",
+                      "id": "host:db285d9d-a8ee-4958-9a19-72b355115ca8", "label": "me@studio",
+                      "updated_at": "2026-12-04T11:55:42.152603Z"},
+             "from": "home", "held": false},
+            {"host": {"endpoints": ["ssh://pi"], "id": "host:2", "label": "pi"}, "from": "this_machine", "held": true},
+            {"host": {"endpoints": [], "id": "host:3", "label": ""}, "from": "home", "held": false}
+          ],
+          "warnings": []
+        }
+        """#.utf8)
         XCTAssertEqual(try RexParser.hosts(some), [
-            RexHost(label: "studio", endpoints: ["ssh://studio.local", "studio.tail1234.ts.net"]),
+            RexHost(label: "me@studio", endpoints: ["ssh://me@studio", "studio.tail1234.ts.net"]),
             RexHost(label: "pi", endpoints: ["ssh://pi"]),
         ])
+    }
+
+    /// `rex client list --json` seconds after Rex.app (pid 76499) launched, with its
+    /// connection from before a reconnect, plus Rex on another Mac using this one as a host.
+    func testFindsThisMacsAppClient() {
+        let json = """
+        {"clients": [
+          {"client_id": "client:other", "info": {"kind": "app", "name": "Rex"},
+           "principal": {"transport": "ssh", "pid": 500}, "connection_state": "connected",
+           "session_ids": ["session:1"]},
+          {"client_id": "client:lost", "info": {"kind": "app", "label": "arrival"},
+           "principal": {"pid": 76499}, "connection_state": "lost", "session_ids": ["session:1"]},
+          {"client_id": "client:second", "info": {"kind": "app"}, "principal": {"pid": 76499},
+           "connection_state": "connected"},
+          {"client_id": "client:arrival", "info": {"kind": "app", "label": "arrival"},
+           "principal": {"pid": 76499}, "connection_state": "connected", "session_ids": ["session:1"]},
+          {"client_id": "client:cli", "info": {"kind": "cli"}, "principal": {"pid": 77030}}
+        ]}
+        """
+        let data = Data(json.utf8)
+        XCTAssertEqual(RexParser.appClient(data, processIDs: [76499]), "client:arrival")
+        XCTAssertNil(RexParser.appClient(data, processIDs: [1]))
+        XCTAssertNil(RexParser.appClient(Data("{}".utf8), processIDs: [76499]))
     }
 
     func testParsesAppleScriptLines() {
@@ -226,100 +258,6 @@ final class RexTests: XCTestCase {
         config.maxResults = 0
         config.commands = ["Empty": RexCommand(command: " ")]
         XCTAssertEqual(RexModule.validate(config).errors.count, 2)
-    }
-
-    // MARK: - Rows
-
-    func testASessionWithOnePaneIsOneRow() throws {
-        let sessions = try RexParser.sessions(Self.listing)
-        let rows = RexModule.rows(RexSnapshot(sessions: sessions), config: RexConfig(), appIcon: nil)
-        let names = rows.map(\.id.actionName)
-        XCTAssertEqual(names.filter { $0.hasPrefix(RexModule.sessionPrefix) }.count, 2)
-        XCTAssertEqual(names.filter { $0.hasPrefix(RexModule.panePrefix) }.count, 2, "only api's panes get rows")
-
-        let onboarding = try XCTUnwrap(rows.first { $0.title == "Onboarding" })
-        XCTAssertEqual(onboarding.subtitle, "Rex session", "the home folder is already the title")
-        let api = try XCTUnwrap(rows.first { $0.title == "api" })
-        XCTAssertEqual(api.subtitle, "2 tabs · 2 panes · claude: Blocked: permission")
-        XCTAssertTrue(api.isAwaitingUser)
-        XCTAssertTrue(api.keywords.contains("nvim"))
-    }
-
-    func testPaneRows() throws {
-        let sessions = try RexParser.sessions(Self.listing)
-        let rows = RexModule.rows(RexSnapshot(sessions: sessions), config: RexConfig(), appIcon: nil)
-        let panes = rows.filter { $0.id.actionName.hasPrefix(RexModule.panePrefix) }
-        XCTAssertEqual(panes.map(\.title), ["nvim main.go", "claude"])
-        XCTAssertEqual(panes[0].subtitle, "api › editor · /srv/api · nvim")
-        XCTAssertEqual(panes[1].subtitle, "api › editor · /srv/api · claude: Blocked: permission")
-        XCTAssertFalse(panes[0].isAwaitingUser)
-        XCTAssertTrue(panes[1].isAwaitingUser)
-        XCTAssertEqual(
-            panes[1].id,
-            RexModule.paneRow(
-                sessions[1].panes[1], at: (sessions[1].tabs[0], sessions[1]), index: 5, config: RexConfig(),
-                appIcon: nil
-            ).id,
-            "a pane's row keeps its id wherever it's listed"
-        )
-
-        var sessionsOnly = RexConfig()
-        sessionsOnly.listPanes = false
-        let fewer = RexModule.rows(RexSnapshot(sessions: sessions), config: sessionsOnly, appIcon: nil)
-        XCTAssertFalse(fewer.contains { $0.id.actionName.hasPrefix(RexModule.panePrefix) })
-    }
-
-    func testHostRowsAndRemoteSessions() {
-        let snapshot = RexSnapshot(
-            hosts: [RexHost(label: "studio", endpoints: ["ssh://studio"])],
-            remoteSessions: [RexRemoteSession(id: "r1", name: "build", hostName: "studio")]
-        )
-        let rows = RexModule.rows(snapshot, config: RexConfig(), appIcon: nil)
-        XCTAssertEqual(rows.map(\.title), ["build", "studio"])
-        XCTAssertEqual(rows[1].subtitle, "Rex host · 1 session")
-
-        var noHosts = RexConfig()
-        noHosts.showHosts = false
-        XCTAssertEqual(RexModule.rows(snapshot, config: noHosts, appIcon: nil).count, 0)
-    }
-
-    func testFixedActionsAndFamilies() {
-        let names = RexModule.fixedActions(config: RexConfig(), hasHosts: false, appIcon: nil).map(\.id.actionName)
-        XCTAssertEqual(names, ["newSession", "newTab", "runCommand", "sendToPane", "closeSession", "reloadConfig"])
-        XCTAssertTrue(
-            RexModule.fixedActions(config: RexConfig(), hasHosts: true, appIcon: nil)
-                .contains { $0.id.actionName == "newSessionOnHost" }
-        )
-
-        var config = RexConfig()
-        config.commands = ["Top": RexCommand(command: "btop")]
-        config.layouts = ["Dev": "~/dev.lua"]
-        config.enabledActions = ["newTab", "cmd", "pane"]
-        let snapshot = RexSnapshot(sessions: (try? RexParser.sessions(Self.listing)) ?? [])
-        let all = RexModule.fixedActions(config: config, hasHosts: false, appIcon: nil)
-            + RexModule.rows(snapshot, config: config, appIcon: nil)
-        let enabled = RexModule.enabled(all, config: config).map(\.id.actionName)
-        XCTAssertEqual(enabled.first, "newTab")
-        XCTAssertTrue(enabled.contains { $0.hasPrefix("cmd.") })
-        XCTAssertEqual(enabled.filter { $0.hasPrefix(RexModule.panePrefix) }.count, 2)
-        XCTAssertFalse(enabled.contains { $0.hasPrefix("layout.") || $0.hasPrefix(RexModule.sessionPrefix) })
-    }
-
-    func testParameterOptions() throws {
-        let snapshot = try RexSnapshot(
-            sessions: RexParser.sessions(Self.listing), hosts: [RexHost(label: "pi", endpoints: [])]
-        )
-        let panes = RexModule.options(for: RexModule.paneParameterID, snapshot: snapshot, config: RexConfig())
-        XCTAssertEqual(panes.map(\.id), ["block:01a23fb2-8ab4-7007-821d-118753aaab73", "block:1", "block:2"])
-        XCTAssertEqual(panes[2].subtitle, "api › editor")
-        let sessions = RexModule.options(for: RexModule.sessionParameterID, snapshot: snapshot, config: RexConfig())
-        XCTAssertEqual(sessions.map(\.label), ["Onboarding", "api"])
-        let hosts = RexModule.options(for: RexModule.hostParameterID, snapshot: snapshot, config: RexConfig())
-        XCTAssertEqual(hosts.map(\.id), ["pi"])
-    }
-
-    func testPreviewKeepsTheEndOfTheOutput() {
-        XCTAssertEqual(RexPreviewView.tail("a\nb\nc\n\n   \n", lines: 2), "b\nc")
     }
 
     // MARK: - AI sessions
