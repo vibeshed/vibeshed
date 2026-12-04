@@ -119,7 +119,7 @@ Configuration lives at `~/.config/vibeshed/config.yaml`. On first launch Vibeshe
 Windows and the tiling grid (two side-by-side splits) get 4pt of padding and gaps. The default browser is left alone, and these modules are enabled:
 
 - the ones backed by macOS itself: apps, system actions, settings panes, audio, processes, performance, windows, tiling, clipboard history, themes, math, timers, emoji and web search;
-- one for each app it finds on the Mac: browser tabs, Homebrew, Claude, ChatGPT/Codex, OpenCode, VS Code (and Cursor, Windsurf), JetBrains IDEs, Zed, iTerm, Ghostty, Spotify, Telegram, Zoom and GitHub (via the `gh` CLI or GitHub Desktop).
+- one for each app it finds on the Mac: browser tabs, Homebrew, Claude, ChatGPT/Codex, OpenCode, VS Code (and Cursor, Windsurf), JetBrains IDEs, Zed, iTerm, Ghostty, Rex, Spotify, Telegram, Zoom and GitHub (via the `gh` CLI or GitHub Desktop).
 
 Without Homebrew, it also adds an **Install Homebrew** alias that runs the [brew.sh](https://brew.sh) install script in a new Terminal window, and enables the Terminal module that alias runs in.
 
@@ -153,6 +153,7 @@ The app watches the config file for changes and hot-reloads automatically.
 | **JetBrains** | Search and open IDE projects |
 | **ITerm** | Session listing, command execution, new tabs |
 | **Ghostty** | Focus open terminals, new windows/tabs, quick commands, config reload (Ghostty 1.3+) |
+| **Rex** | Go to Rex sessions and panes (agents waiting on you first), remote hosts, new sessions/tabs, commands, layouts, send text to a pane |
 | **Terminal** | New Terminal.app windows, Run Command, quick commands |
 | **Claude** | Resume Claude Code/Desktop sessions, start new ones, jump to sessions awaiting input |
 | **Codex** | Resume Codex threads with project/branch/model context (threads on SSH hosts too, as Codex Desktop lists them), start new sessions |

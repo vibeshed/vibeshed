@@ -699,6 +699,27 @@ modules:
       "Lazygit": "lazygit"
     # enabledActions: [newTab, runCommand, cmd, terminal]   # full names or families (cmd, terminal)
 
+  # --- Rex (superlogical.com/rex) ---
+  # Sessions (a session with one pane is one row), each pane of larger sessions, saved
+  # remote hosts and their sessions; New Session, New Tab, Run Command, Send to Pane,
+  # Close Session, rex/reloadConfig. A program that reports its status (OSC 7501) shows
+  # it, and one blocked on you ranks first. Going to a pane opens its tab only with Rex's
+  # Remote Control on (Settings › General); otherwise Rex shows the pane's session.
+  rex:
+    maxResults: 20
+    showCWD: true
+    listPanes: true
+    showHosts: true
+    exposeActions: false   # Rex's own command palette (Split Pane Right, …) as rows
+    # Each opens a new tab whose shell stays open, or a new session on `host`.
+    commands:
+      "Top": "btop"
+      "Prod logs": { command: "journalctl -f", host: "studio" }
+    # Lua scripts run with `rex do`, e.g. one that opens a project's session and splits.
+    # layouts:
+    #   "Dev": "~/.config/rex/layouts/dev.lua"
+    # enabledActions: [newSession, runCommand, session, pane]   # full names or families
+
   # --- Terminal.app (theming is the theme module's `terminal` target) ---
   # New Window, Run Command and the commands below, each in a new window (Terminal's
   # AppleScript can't open a tab). The shell stays open when the command exits.

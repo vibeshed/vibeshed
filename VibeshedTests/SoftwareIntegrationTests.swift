@@ -70,7 +70,7 @@ final class SoftwareIntegrationTests: XCTestCase {
             AISessionsModule<OpenAIProvider>(), AISessionsModule<OpenCodeProvider>(),
             RecentProjectsModule<VSCodeProvider>(), RecentProjectsModule<JetBrainsProvider>(),
             RecentProjectsModule<ZedProvider>(), ITermModule(),
-            GhosttyModule(), SpotifyModule(), TelegramModule(), ZoomModule(), GitHubModule(),
+            GhosttyModule(), RexModule(), SpotifyModule(), TelegramModule(), ZoomModule(), GitHubModule(),
         ]
         var ids: Set<String> = []
         for module in modules {

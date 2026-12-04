@@ -11,6 +11,9 @@ enum AITerminalFocus {
     enum Host: Equatable {
         case iTerm
         case terminal
+        /// A Rex pane. Its shells run under the Rex server, a background app, not under
+        /// Rex.app; the pane is found by its own process, the server's child above `pid`.
+        case rex(paneRoot: pid_t)
         /// Any other app (Ghostty, an editor's terminal…). Its tabs can't be found by
         /// tty, so the whole app comes forward.
         case app(pid_t)
@@ -35,7 +38,12 @@ enum AITerminalFocus {
     /// Nil when `pid` has no tty or no terminal app above it.
     static func location(of pid: pid_t) -> Location? {
         guard let process = ProcessSnapshot(pid: pid), let tty = process.tty else { return nil }
+        var below = pid
         for ancestor in process.ancestors() {
+            if ancestor.name == "rex", RexApp.isServer(pid: ancestor.pid) {
+                return Location(host: .rex(paneRoot: below), tty: tty)
+            }
+            below = ancestor.pid
             let app = NSRunningApplication(processIdentifier: ancestor.pid)
             if let host = host(
                 name: ancestor.name,
@@ -59,6 +67,9 @@ enum AITerminalFocus {
 
     /// Whether the tab, or for `.app` the app, came forward.
     static func focus(_ location: Location) async -> Bool {
+        if case let .rex(paneRoot) = location.host {
+            return await focusRexPane(paneRoot: paneRoot)
+        }
         guard let script = script(for: location) else {
             guard case let .app(pid) = location.host else { return false }
             return await MainActor.run {
@@ -118,8 +129,25 @@ enum AITerminalFocus {
                 return "missing"
             end tell
             """
-        case .app:
+        case .rex, .app:
             return nil
         }
+    }
+
+    /// Shows the Rex pane whose own process is `paneRoot`.
+    private static func focusRexPane(paneRoot: pid_t) async -> Bool {
+        do {
+            for session in try await RexManager.sessions() {
+                for tab in session.tabs {
+                    if let pane = tab.panes.first(where: { $0.rootProcessID == paneRoot }) {
+                        try await RexManager.focus(paneID: pane.id, tabID: tab.id, sessionID: session.id)
+                        return true
+                    }
+                }
+            }
+        } catch {
+            log.error("Focusing a Rex pane failed: \(error.localizedDescription, privacy: .public)")
+        }
+        return false
     }
 }

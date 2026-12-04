@@ -1,0 +1,145 @@
+import AppKit
+import Foundation
+import OSLog
+
+private let log = Log.module("rex")
+
+/// What the Rex module does to Rex: through the server with the `rex` CLI where it can
+/// (listing, sending text, killing a session), and through Rex.app's AppleScript where
+/// the app has to act (showing a session, opening a session or tab).
+///
+/// Rex.app keeps its own idea of which tab each session shows: focusing a tab on the
+/// server doesn't move it. Only the app's `session.select` action does, and the app
+/// takes actions from other programs only with Remote Control on (Settings › General).
+/// Without it a pane is reached by showing its session, on whichever tab the app last
+/// had there.
+enum RexManager {
+    enum ManagerError: LocalizedError {
+        case notInstalled
+
+        var errorDescription: String? {
+            "Rex is not installed"
+        }
+    }
+
+    static func cli() throws -> RexCLI {
+        guard let cli = RexCLI.locate() else { throw ManagerError.notInstalled }
+        return cli
+    }
+
+    // MARK: - Listing
+
+    /// Every session on this Mac's server with its tabs and panes. Empty when Rex isn't
+    /// installed or its server isn't running.
+    static func sessions() async throws -> [RexSession] {
+        guard let cli = RexCLI.locate() else { return [] }
+        do {
+            return try await RexListing.sessions(cli: cli)
+        } catch RexCLI.Failure.serverUnreachable {
+            return []
+        }
+    }
+
+    static func hosts() async throws -> [RexHost] {
+        guard let cli = RexCLI.locate() else { return [] }
+        return try await RexParser.hosts(cli.hosts())
+    }
+
+    /// Sessions on saved hosts, as Rex.app lists them. Empty while the app is closed:
+    /// asking would launch it.
+    static func remoteSessions() async throws -> [RexRemoteSession] {
+        guard RexApp.isRunning else { return [] }
+        return try await RexParser.remoteSessions(AppleScriptRunner.run(RexApp.remoteSessionsScript))
+    }
+
+    /// Rex.app's actions that take no arguments. Empty while the app is closed.
+    static func appActions() async throws -> [RexAppAction] {
+        guard RexApp.isRunning else { return [] }
+        return try await RexParser.appActions(AppleScriptRunner.run(RexApp.appActionsScript))
+    }
+
+    // MARK: - Focus
+
+    /// Shows the session in Rex, launching the app if it's closed. `sessionID` is the
+    /// server's id for it or Rex.app's AppleScript id.
+    static func show(sessionID: String) async throws {
+        try await AppleScriptRunner.run(RexApp.showScript(session: sessionID), timeout: 15)
+    }
+
+    /// Shows the pane's tab with the pane focused. Returns false when Rex.app could only
+    /// show the session (Remote Control off), so the tab may be another.
+    @discardableResult
+    static func focus(paneID: String, tabID: String, sessionID: String) async throws -> Bool {
+        let cli = try cli()
+        // Focuses the pane within its tab, the one the app shows once it shows the tab.
+        let args = ["session_id": sessionID, "block_id": paneID]
+        _ = try? await cli.api("session.focus_block", arguments: JSONEncoder().encode(args))
+        if RexApp.isRunning {
+            do {
+                try await cli.perform("session.select", args: ["session_id": sessionID, "window_id": tabID])
+                await activate()
+                return true
+            } catch RexCLI.Failure.remoteControlOff {
+                log.debug("Remote Control is off: showing the session only")
+            } catch {
+                log.info("Selecting the tab failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        try await show(sessionID: sessionID)
+        return false
+    }
+
+    @MainActor
+    private static func activate() {
+        NSRunningApplication.runningApplications(withBundleIdentifier: RexApp.bundleID).first?.activate()
+    }
+
+    // MARK: - Creating
+
+    static func newSession(host: String? = nil) async throws {
+        try await AppleScriptRunner.run(
+            RexApp.newSessionScript(name: nil, host: host, folder: nil, command: nil), timeout: 15
+        )
+    }
+
+    /// A new tab running `command` in its shell, in `sessionID` or the session Rex shows,
+    /// or a new session on `host`.
+    static func run(_ command: RexCommand) async throws {
+        let script = if let host = command.host {
+            RexApp.newSessionScript(name: command.session, host: host, folder: command.folder, command: command.command)
+        } else {
+            RexApp.runCommandScript(command.command, session: command.session, folder: command.folder)
+        }
+        try await AppleScriptRunner.run(script, timeout: 15)
+    }
+
+    /// One of Rex.app's own actions that take no arguments, such as `client.tab.new`.
+    static func perform(_ actionName: String) async throws {
+        try await AppleScriptRunner.run(RexApp.performScript(actionName), timeout: 15)
+    }
+
+    // MARK: - Panes and sessions
+
+    static func send(_ text: String, toPane paneID: String) async throws {
+        try await cli().send(text, toPane: paneID, pressReturn: true)
+    }
+
+    static func capture(paneID: String) async throws -> String {
+        try await cli().capture(pane: paneID)
+    }
+
+    /// Closes the session and its programs. Rex can bring it back for about a minute
+    /// (Reopen Closed, `client.undo_close`).
+    static func kill(sessionID: String) async throws {
+        let arguments = try JSONSerialization.data(withJSONObject: ["session_id": sessionID, "undoable": true])
+        try await cli().api("session.destroy", arguments: arguments)
+    }
+
+    static func runLayout(_ path: String) async throws {
+        try await cli().runScriptFile((path as NSString).expandingTildeInPath)
+    }
+
+    static func reloadConfig() async throws {
+        try await cli().reloadConfig()
+    }
+}
