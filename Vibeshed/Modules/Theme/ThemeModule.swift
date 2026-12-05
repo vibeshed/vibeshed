@@ -100,16 +100,17 @@ actor ThemeModule: ModuleConfigurable {
         }
     }
 
-    /// Resolves the theme after the delay, so a switch made meanwhile isn't undone.
+    /// Resolves the theme after the delay, so a switch made meanwhile isn't undone. An
+    /// open preview goes first: applying would end it, leaving what it changed in place.
     private func reapply(_ target: ThemeTargetID, after delay: Duration) async {
         try? await Task.sleep(for: delay)
         guard config.enabledTargets.contains(target) else { return }
         if Self.fontsAppliedWhileRunning.contains(target), let font = CommittedFont.current {
-            _ = await fontApplier.apply(font, config: config, only: [target])
+            await fontApplier.applyUnlessPreviewing(font, config: config, only: [target])
         }
         guard let theme = await currentTheme() else { return }
         let options = ThemeApplier.Options(wallpaper: wallpaperChoice(for: theme), only: [target])
-        _ = await applier.apply(theme, config: config, options: options)
+        await applier.applyUnlessPreviewing(theme, config: config, options: options)
     }
 
     /// Apps that take a font only while they run, unlike those whose settings file

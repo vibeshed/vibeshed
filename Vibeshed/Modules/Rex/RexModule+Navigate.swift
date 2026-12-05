@@ -243,11 +243,9 @@ extension RexModule {
     private static func go(to destination: RexDestination) async throws {
         switch destination {
         case let .tab(tab, session):
-            if let pane = tab.focusedPaneID ?? tab.panes.first?.id {
-                try await RexManager.focus(paneID: pane, tabID: tab.id, sessionID: session.id, host: session.host)
-            } else {
-                try await RexManager.show(sessionID: session.id)
-            }
+            // A tab the listing found no panes in is still shown.
+            let pane = tab.focusedPaneID ?? tab.panes.first?.id
+            try await RexManager.focus(paneID: pane, tabID: tab.id, sessionID: session.id, host: session.host)
         case let .session(session):
             try await RexManager.show(sessionID: session.id)
         case let .unlisted(session):

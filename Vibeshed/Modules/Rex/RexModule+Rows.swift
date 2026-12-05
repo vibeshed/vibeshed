@@ -42,9 +42,12 @@ extension RexModule {
             keywords += paneKeywords(pane)
         }
         let sessionID = session.id
+        // With the host: two saved hosts can reach the same server, and the picker needs
+        // each row's id to be its own.
+        let ref = RexRef.encode(session.id, host: session.host)
         return RexAction(
-            id: ActionID(module: "rex", name: sessionPrefix + StableID.hash(session.id)),
-            title: session.label.isEmpty ? "Session" : session.label,
+            id: ActionID(module: "rex", name: sessionPrefix + StableID.hash(ref)),
+            title: sessionTitle(session),
             subtitle: sessionSubtitle(session, showCWD: config.showCWD),
             iconName: "rectangle.stack",
             appIconPath: appIcon,
@@ -69,7 +72,7 @@ extension RexModule {
         let (tab, session) = location
         let ids = (pane: pane.id, tab: tab.id, session: session.id, host: session.host)
         return RexAction(
-            id: ActionID(module: "rex", name: panePrefix + StableID.hash(pane.id)),
+            id: ActionID(module: "rex", name: panePrefix + StableID.hash(RexRef.encode(pane.id, host: session.host))),
             title: pane.displayTitle,
             subtitle: paneSubtitle(pane, tab: tab, session: session, showCWD: config.showCWD),
             iconName: "terminal",
@@ -87,8 +90,9 @@ extension RexModule {
 
     static func remoteSessionRow(_ session: RexRemoteSession, index: Int, appIcon: String?) -> RexAction {
         let sessionID = session.id
+        let ref = RexRef.encode(session.id, host: session.hostName)
         return RexAction(
-            id: ActionID(module: "rex", name: remotePrefix + StableID.hash(session.id)),
+            id: ActionID(module: "rex", name: remotePrefix + StableID.hash(ref)),
             title: session.name,
             subtitle: "Session on \(session.hostName)",
             iconName: "network",
@@ -163,14 +167,20 @@ extension RexModule {
 
     // MARK: - Text
 
-    /// A session with one pane reads like that pane; a larger one counts its tabs.
+    static func sessionTitle(_ session: RexSession) -> String {
+        session.label.isEmpty ? "Session" : session.label
+    }
+
+    /// A session with one pane reads like that pane, leaving out what the title already
+    /// says; a larger one counts its tabs.
     static func sessionSubtitle(_ session: RexSession, showCWD: Bool) -> String {
         var parts = session.host.map { ["on \($0)"] } ?? []
         if session.panes.count == 1, let pane = session.panes.first {
-            if showCWD, let directory = pane.directory, pane.displayTitle != abbreviatePath(directory) {
-                parts.append(abbreviatePath(directory))
+            let title = sessionTitle(session)
+            if showCWD, let directory = pane.directory.map(abbreviatePath), directory != title {
+                parts.append(directory)
             }
-            if let program = pane.program, program != pane.displayTitle {
+            if let program = pane.program, program != title {
                 parts.append(program)
             }
         } else {

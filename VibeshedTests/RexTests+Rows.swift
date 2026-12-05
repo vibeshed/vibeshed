@@ -14,7 +14,7 @@ extension RexTests {
         XCTAssertEqual(names.filter { $0.hasPrefix(RexModule.panePrefix) }.count, 2, "only api's panes get rows")
 
         let onboarding = try XCTUnwrap(rows.first { $0.title == "Onboarding" })
-        XCTAssertEqual(onboarding.subtitle, "Rex session", "the home folder is already the title")
+        XCTAssertEqual(onboarding.subtitle, "/Users/me", "its one pane's folder; the title is the session's name")
         let api = try XCTUnwrap(rows.first { $0.title == "api" })
         XCTAssertEqual(api.subtitle, "2 tabs · 2 panes · claude: Blocked: permission")
         XCTAssertTrue(api.isAwaitingUser)
@@ -61,6 +61,12 @@ extension RexTests {
         XCTAssertEqual(rows[3].subtitle, "Session on pi")
         XCTAssertEqual(rows[4].subtitle, "Rex host · 1 session")
         XCTAssertEqual(rows[5].subtitle, "Rex host · 1 session")
+
+        // Two saved hosts reaching the same server list the same sessions; each row
+        // keeps its own id all the same.
+        let twice = RexSnapshot(sessions: [api, api.on("studio-ts")], hosts: hosts)
+        let ids = RexModule.rows(twice, config: RexConfig(), appIcon: nil).map(\.id)
+        XCTAssertEqual(Set(ids).count, ids.count)
 
         var noHosts = RexConfig()
         noHosts.showHosts = false

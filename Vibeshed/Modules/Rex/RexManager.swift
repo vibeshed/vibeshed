@@ -75,26 +75,38 @@ enum RexManager {
         try await AppleScriptRunner.run(RexApp.showScript(session: sessionID), timeout: 15)
     }
 
-    /// Shows the pane's tab with the pane focused. Returns false when Rex.app could only
-    /// show the session (Remote Control off), so the tab may be another.
+    /// Shows the tab, with `paneID` focused when given. Returns false when Rex.app could
+    /// only show the session (Remote Control off), so the tab may be another. A closed
+    /// Rex.app is opened on the session first, then asked for the tab.
     @discardableResult
-    static func focus(paneID: String, tabID: String, sessionID: String, host: String? = nil) async throws -> Bool {
+    static func focus(paneID: String?, tabID: String, sessionID: String, host: String? = nil) async throws -> Bool {
         let cli = try cli()
-        // Focuses the pane within its tab, the one the app shows once it shows the tab.
-        let args = ["session_id": sessionID, "block_id": paneID]
-        _ = try? await cli.api("session.focus_block", arguments: JSONEncoder().encode(args), server: host)
-        if RexApp.isRunning {
-            do {
-                try await cli.perform("session.select", args: ["session_id": sessionID, "window_id": tabID])
-                await activate()
-                return true
-            } catch RexCLI.Failure.remoteControlOff {
-                log.debug("Remote Control is off: showing the session only")
-            } catch {
-                log.info("Selecting the tab failed: \(error.localizedDescription, privacy: .public)")
-            }
+        if let paneID {
+            // Focuses the pane within its tab, the one the app shows once it shows the tab.
+            let args = ["session_id": sessionID, "block_id": paneID]
+            _ = try? await cli.api("session.focus_block", arguments: JSONEncoder().encode(args), server: host)
+        }
+        let wasRunning = RexApp.isRunning
+        if wasRunning, await select(tabID, in: sessionID, cli: cli) {
+            return true
         }
         try await show(sessionID: sessionID)
+        guard !wasRunning else { return false }
+        // Opened just now, Rex.app shows the tab the session last showed.
+        return await select(tabID, in: sessionID, cli: cli)
+    }
+
+    /// Has Rex.app show the tab. False when it won't take actions (Remote Control off).
+    private static func select(_ tabID: String, in sessionID: String, cli: RexCLI) async -> Bool {
+        do {
+            try await cli.perform("session.select", args: ["session_id": sessionID, "window_id": tabID])
+            await activate()
+            return true
+        } catch RexCLI.Failure.remoteControlOff {
+            log.debug("Remote Control is off: showing the session only")
+        } catch {
+            log.info("Selecting the tab failed: \(error.localizedDescription, privacy: .public)")
+        }
         return false
     }
 

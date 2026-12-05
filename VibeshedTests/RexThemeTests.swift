@@ -66,4 +66,51 @@ final class RexThemeTests: XCTestCase {
         let unknown = RexTheme(id: "custom-1", fileName: "Vibeshed Dark", appearance: nil)
         XCTAssertEqual(RexTarget.step(for: "a", previous: "a", imported: unknown, selected: elsewhere), .importFile)
     }
+
+    /// Rex opening sets its font again; a font preview open meanwhile isn't ended by it,
+    /// so Escape still puts back what the preview changed.
+    func testFontReappliedWhileAPreviewIsOpenWaitsItOut() async {
+        let log = FontLog()
+        let applier = FontApplier(targets: [RecordingFontTarget(log: log)])
+        var config = ThemeConfig()
+        config.targets = ["rex"]
+        await applier.preview(Self.font("b"), config: config, isCurrent: false)
+        await applier.applyUnlessPreviewing(Self.font("a"), config: config, only: [.rex])
+        await applier.endPreview(committed: false)
+        let entries = await log.entries
+        XCTAssertEqual(entries, ["preview b", "restore"])
+    }
+
+    private static func font(_ slug: String) -> ResolvedFont {
+        ResolvedFont(
+            name: slug, slug: slug, editorFamily: slug, terminalFamily: slug, families: [slug], summary: ""
+        )
+    }
+}
+
+private actor FontLog {
+    private(set) var entries: [String] = []
+
+    func add(_ entry: String) {
+        entries.append(entry)
+    }
+}
+
+private struct RecordingFontTarget: FontTarget {
+    let id = ThemeTargetID.rex
+    let displayName = "Rex"
+    let log: FontLog
+
+    var supportsPreview: Bool {
+        true
+    }
+
+    func apply(_ request: FontApplyRequest) async -> ThemeTargetOutcome {
+        await log.add("\(request.isPreview ? "preview" : "apply") \(request.font.slug)")
+        return .applied()
+    }
+
+    func snapshot(config _: ThemeConfig) async -> ThemeRestore? {
+        { [log] in await log.add("restore") }
+    }
 }

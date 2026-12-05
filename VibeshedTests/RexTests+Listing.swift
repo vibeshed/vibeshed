@@ -92,6 +92,26 @@ extension RexTests {
         XCTAssertEqual(count, 2)
     }
 
+    /// The picker gives a module 2 s; a host that doesn't answer holds a listing for 5.
+    func testThePickerTakesTheLastListingWhenANewOneIsSlow() async {
+        let listings = Listings()
+        await listings.hold()
+        let bus = EventBus()
+        let (_, events) = await bus.subscribe()
+        let module = RexModule(lister: { await listings.next() }, listingWait: .milliseconds(50), eventBus: bus)
+
+        let first = await module.pickerSnapshot()
+        XCTAssertNil(label(first), "nothing listed yet, and the listing is slow")
+        await listings.release()
+        let announced = await events.first { event in
+            if case .moduleActionsChanged("rex") = event { return true }
+            return false
+        }
+        XCTAssertNotNil(announced, "the picker hears when the listing is in")
+        let next = await module.pickerSnapshot()
+        XCTAssertEqual(label(next), "listing 1")
+    }
+
     func testAListingStartedBeforeAConfigChangeIsntKept() async {
         let listings = Listings()
         await listings.hold()

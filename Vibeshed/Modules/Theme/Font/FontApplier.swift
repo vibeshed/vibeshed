@@ -20,9 +20,16 @@ actor FontApplier {
 
     private var previewSession: PreviewSession?
     private var previewGeneration = 0
+    private let allTargets: [any FontTarget]
+
+    init(targets: [any FontTarget] = FontApplier.targets) {
+        allTargets = targets
+    }
 
     /// The font targets `config` has on (its `targets:` list covers fonts too).
-    static func enabledTargets(config: ThemeConfig) -> [any FontTarget] {
+    static func enabledTargets(
+        config: ThemeConfig, from targets: [any FontTarget] = FontApplier.targets
+    ) -> [any FontTarget] {
         let ids = config.enabledTargets
         return targets.filter { ids.contains($0.id) }
     }
@@ -34,6 +41,14 @@ actor FontApplier {
         _ font: ResolvedFont, config: ThemeConfig, only: Set<ThemeTargetID>? = nil
     ) async -> [ThemeApplier.Result] {
         await serialized { await self.performApply(font, config: config, only: only) }
+    }
+
+    /// `apply`, for a change the user didn't ask for: an open preview session goes first.
+    func applyUnlessPreviewing(_ font: ResolvedFont, config: ThemeConfig, only: Set<ThemeTargetID>? = nil) async {
+        await serialized {
+            guard await self.previewSession == nil else { return }
+            _ = await self.performApply(font, config: config, only: only)
+        }
     }
 
     /// Previews `font`. `isCurrent` means it's what is already applied: until something
@@ -71,7 +86,7 @@ actor FontApplier {
         // First, so profiles the theme rebuilds meanwhile already carry the new font.
         CommittedFont.save(font)
         let request = FontApplyRequest(font: font, config: config, isPreview: false)
-        let targets = Self.enabledTargets(config: config).filter { only?.contains($0.id) ?? true }
+        let targets = Self.enabledTargets(config: config, from: allTargets).filter { only?.contains($0.id) ?? true }
         let results = await run(request, targets)
         for result in results {
             let line = "Font \(font.name) → \(result.target): \(String(describing: result.outcome))"
@@ -89,7 +104,7 @@ actor FontApplier {
             return
         }
 
-        let targets = Self.enabledTargets(config: config).filter(\.supportsPreview)
+        let targets = Self.enabledTargets(config: config, from: allTargets).filter(\.supportsPreview)
         let uncaptured = targets.filter { !session.captured.contains($0.id) }
         session.restores += await snapshots(uncaptured, config: config)
         session.captured.formUnion(uncaptured.map(\.id))

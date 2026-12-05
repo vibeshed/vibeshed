@@ -1,4 +1,5 @@
 import Foundation
+import os
 import OSLog
 
 /// What the module knows about Rex at one moment, fetched together and cached briefly.
@@ -51,6 +52,14 @@ actor RexModule: ModuleConfigurable {
     private var listingGeneration = 0
     /// Lists Rex in tests, in place of the CLI.
     private let lister: (@Sendable () async -> RexSnapshot)?
+    /// Set when the picker got the last listing because a new one was slow: the picker
+    /// hears when that one is in.
+    private var announcesListing = false
+    private var eventBus: EventBus?
+    /// How long the picker's fetch waits for a new listing before taking the last one,
+    /// within the 2 s `ModuleRegistry` gives a module. A host that doesn't answer takes
+    /// the CLI's 5 s timeout.
+    private let listingWait: Duration
     /// Hosts whose server didn't answer, and until when they aren't dialed again: an
     /// asleep laptop would otherwise hold up every listing by the CLI's timeout.
     private var unreachableUntil: [String: Date] = [:]
@@ -58,12 +67,20 @@ actor RexModule: ModuleConfigurable {
     /// Rex's action list only changes with its version and init.lua.
     private var appActionsCache = TimedCache<[RexAppAction]>(ttl: 300)
 
-    init(lister: (@Sendable () async -> RexSnapshot)? = nil, snapshotTTL: TimeInterval = 5) {
+    init(
+        lister: (@Sendable () async -> RexSnapshot)? = nil,
+        snapshotTTL: TimeInterval = 5,
+        listingWait: Duration = .seconds(1),
+        eventBus: EventBus? = nil
+    ) {
         self.lister = lister
         snapshotCache = TimedCache(ttl: snapshotTTL)
+        self.listingWait = listingWait
+        self.eventBus = eventBus
     }
 
-    func initialize(context _: ModuleContext) async throws {
+    func initialize(context: ModuleContext) async throws {
+        eventBus = context.eventBus
         log.info("Rex module initialized")
     }
 
@@ -85,7 +102,7 @@ actor RexModule: ModuleConfigurable {
 
     func provideActions(query _: String, scoring _: ScoringContext) async -> [any Action] {
         guard RexApp.isInstalled else { return [] }
-        let snapshot = await snapshot()
+        let snapshot = await pickerSnapshot()
         let appIcon = RexApp.appURL?.path
         let actions = Self.fixedActions(
             config: config, hasHosts: !snapshot.hosts.isEmpty, appIcon: appIcon, snapshot: { await self.lastSnapshot() }
@@ -161,10 +178,50 @@ actor RexModule: ModuleConfigurable {
         return await relisting.value
     }
 
+    /// For the picker's rows: a new listing if it comes within `listingWait`, else the
+    /// last one (nothing before the first), and the picker hears when the new one is in.
+    func pickerSnapshot() async -> RexSnapshot {
+        if let cached = snapshotCache.value {
+            return cached
+        }
+        let relisting = relist()
+        if let fresh = await Self.value(of: relisting, within: listingWait) {
+            return fresh
+        }
+        // It may have come in while this waited to get back on the actor.
+        if let cached = snapshotCache.value {
+            return cached
+        }
+        announcesListing = true
+        return snapshotCache.last ?? RexSnapshot()
+    }
+
     func invalidateSnapshot() {
         snapshotCache.invalidate()
         listing = nil
         listingGeneration += 1
+    }
+
+    /// The task's value if it's done within `wait`. The task isn't cancelled (others may
+    /// be waiting on it), and isn't waited out the way a task group would.
+    private static func value<T: Sendable>(of task: Task<T, Never>, within wait: Duration) async -> T? {
+        let answered = OSAllocatedUnfairLock(initialState: false)
+        let claim = { @Sendable in
+            answered.withLock { done in
+                defer { done = true }
+                return !done
+            }
+        }
+        return await withCheckedContinuation { continuation in
+            Task {
+                let value = await task.value
+                if claim() { continuation.resume(returning: value) }
+            }
+            Task {
+                try? await Task.sleep(for: wait)
+                if claim() { continuation.resume(returning: nil) }
+            }
+        }
     }
 
     /// Starts a listing unless one is under way, and returns it to wait on.
@@ -183,23 +240,27 @@ actor RexModule: ModuleConfigurable {
         let snapshot: RexSnapshot = if let lister {
             await lister()
         } else {
-            await listRex()
+            await listRex(generation: generation)
         }
         if generation == listingGeneration {
             snapshotCache.store(snapshot)
             listing = nil
+            if announcesListing {
+                announcesListing = false
+                await eventBus?.publish(.moduleActionsChanged(moduleID: id))
+            }
         }
         return snapshot
     }
 
     /// Failures are kept like results, as what's left empty.
-    private func listRex() async -> RexSnapshot {
+    private func listRex(generation: Int) async -> RexSnapshot {
         let config = config
         async let sessions = fetch("sessions") { try await RexManager.sessions() }
         async let hosts = config.showHosts ? fetch("hosts") { try await RexManager.hosts() } : nil
         var snapshot = await RexSnapshot(sessions: sessions ?? [], hosts: hosts ?? [])
         if config.showHosts, !snapshot.hosts.isEmpty {
-            let (remote, unlisted) = await remoteSessions(on: snapshot.hosts)
+            let (remote, unlisted) = await remoteSessions(on: snapshot.hosts, generation: generation)
             snapshot.sessions += remote
             // Rex.app may still have a connection to a host the CLI can't reach.
             if !unlisted.isEmpty {
@@ -214,8 +275,11 @@ actor RexModule: ModuleConfigurable {
     }
 
     /// Every host's sessions, listed on its own server in parallel, and the labels of
-    /// hosts that weren't listed.
-    private func remoteSessions(on hosts: [RexHost]) async -> (sessions: [RexSession], unlisted: Set<String>) {
+    /// hosts that weren't listed. A listing started before an invalidation leaves the
+    /// back-off alone: a newer one may have reached a host since this one dialed it.
+    private func remoteSessions(
+        on hosts: [RexHost], generation: Int
+    ) async -> (sessions: [RexSession], unlisted: Set<String>) {
         let now = Date()
         let labels = hosts.map(\.label)
         let dialed = labels.filter { (unreachableUntil[$0] ?? .distantPast) <= now }
@@ -234,8 +298,10 @@ actor RexModule: ModuleConfigurable {
             }
             return listed
         }
-        for label in dialed {
-            unreachableUntil[label] = listed[label] == nil ? now.addingTimeInterval(Self.unreachableBackoff) : nil
+        if generation == listingGeneration {
+            for label in dialed {
+                unreachableUntil[label] = listed[label] == nil ? now.addingTimeInterval(Self.unreachableBackoff) : nil
+            }
         }
         let sessions = labels.flatMap { listed[$0] ?? [] }
         return (sessions, Set(labels.filter { listed[$0] == nil }))

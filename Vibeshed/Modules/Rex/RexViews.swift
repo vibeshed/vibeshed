@@ -40,12 +40,19 @@ struct RexPreviewView: View {
             details
         }
         .task(id: livePane) {
+            // Navigate's steps keep this view as the highlight moves: start from nothing,
+            // and drop what comes back for a pane no longer shown.
+            output = nil
+            ports = []
             guard let livePane else { return }
             let pane = RexRef.decode(livePane)
             async let text = try? RexManager.capture(paneID: pane.id, host: pane.host)
             async let listening = try? RexManager.ports(paneID: pane.id, host: pane.host)
-            output = await text.map { Self.tail($0, lines: Self.outputLines) }
-            ports = await listening ?? []
+            let captured = await text
+            let found = await listening
+            guard !Task.isCancelled else { return }
+            output = captured.map { Self.tail($0, lines: Self.outputLines) }
+            ports = found ?? []
         }
     }
 
