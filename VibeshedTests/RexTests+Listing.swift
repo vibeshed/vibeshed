@@ -3,6 +3,10 @@ import XCTest
 
 // MARK: - Listing
 
+/// A file constant rather than a static: a `Task` closure capturing `Self` crashes the
+/// region-based isolation checker of the Swift on CI's macos-26 image.
+private let navigate = ActionID(module: "rex", name: RexModule.navigateActionName)
+
 /// Stands in for the CLI: names each listing's one host after its number, and keeps
 /// listings from answering while held.
 private actor Listings {
@@ -38,8 +42,6 @@ private actor Listings {
 }
 
 extension RexTests {
-    private static let navigate = ActionID(module: "rex", name: RexModule.navigateActionName)
-
     private func label(_ snapshot: RexSnapshot) -> String? {
         snapshot.hosts.first?.label
     }
@@ -52,7 +54,7 @@ extension RexTests {
         let rows = Task { await module.snapshot() }
         let again = Task { await module.snapshot() }
         let step = Task {
-            await module.provideParameterOptions(for: "host", in: Self.navigate, query: "", collected: .empty)
+            await module.provideParameterOptions(for: "host", in: navigate, query: "", collected: .empty)
         }
         await listings.started(1)
         try await Task.sleep(for: .milliseconds(50))
@@ -77,7 +79,7 @@ extension RexTests {
         let stale = await module.lastSnapshot()
         XCTAssertEqual(label(stale), "listing 1")
         let options = await module.provideParameterOptions(
-            for: "host", in: Self.navigate, query: "", collected: .empty
+            for: "host", in: navigate, query: "", collected: .empty
         )
         XCTAssertTrue(options.isEmpty, "listing 1's host has no sessions")
 
