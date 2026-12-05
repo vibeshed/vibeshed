@@ -47,6 +47,12 @@ struct TimedCache<Value> {
         return stored
     }
 
+    /// The stored value whatever its age, for callers that would rather show an old
+    /// value than wait for a new one.
+    var last: Value? {
+        stored
+    }
+
     mutating func store(_ value: Value) {
         stored = value
         timestamp = Date()

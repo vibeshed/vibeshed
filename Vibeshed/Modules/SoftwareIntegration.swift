@@ -222,6 +222,11 @@ extension SoftwareIntegration {
             probes: [.app(GhosttyApp.bundleID, "Ghostty")]
         ),
         SoftwareIntegration(
+            moduleID: "rex",
+            summary: "Rex sessions, panes, hosts and commands (Automation)",
+            probes: [.app(RexApp.bundleID, "Rex")]
+        ),
+        SoftwareIntegration(
             moduleID: "spotify",
             summary: "playback controls and what's playing (Automation)",
             probes: [.app(SpotifyManager.bundleID, "Spotify")]

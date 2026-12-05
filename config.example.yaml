@@ -519,7 +519,7 @@ modules:
 
     # What a theme is applied to (default: all but github, which changes an account setting):
     # targets: [appearance, accent, folders, icons, glass, menubar, pointer, wallpaper, iterm, ghostty,
-    #           terminal, vscode, zed, jetbrains, neovim, claude, bat, lsd, micro, btop, github,
+    #           rex, terminal, vscode, zed, jetbrains, neovim, claude, bat, lsd, micro, btop, github,
     #           templates, hooks]
     # icons/glass/menubar change only for themes that set them (classic desktops, a few
     # Omarchy palettes, generated-from-wallpaper themes, your own); other themes give you
@@ -527,6 +527,9 @@ modules:
     # ghostty writes ~/.config/ghostty/themes/Vibeshed, sets `theme = Vibeshed` in Ghostty's config
     # and reloads open terminals (Ghostty 1.2+). Colors your Ghostty config sets itself
     # (background, palette, …) still override the theme's.
+    # rex imports the palette into Rex as "Vibeshed Light" or "Vibeshed Dark" and selects it
+    # for that appearance, live; the font target sets Rex's terminal font. Both need Rex
+    # running with Remote Control on (Settings › General) and catch up when Rex opens.
     # neovim writes ~/.config/nvim/colors/vibeshed.lua; select it once with
     # `vim.cmd.colorscheme("vibeshed")` and every running Neovim using it retints live.
     # bat/lsd/micro get generated themes on each switch (bat: select once with --theme=Vibeshed).
@@ -571,6 +574,7 @@ modules:
     #       vscode: "Tokyo Night"
     #       jetbrains: "_@user_Tokyo Night"
     #       ghostty: "TokyoNight Night"             # any name from `ghostty +list-themes`
+    #       rex: "Abyssal Trench"                   # one of Rex's themes, by name or id
     #       terminal: "Clear Dark"                  # one of Terminal's own profiles
     #       neovim: "tokyonight-night"              # an installed colorscheme, loaded as `vibeshed`
     #       github: "dark_dimmed"                   # also opts this theme into the github target
@@ -698,6 +702,33 @@ modules:
       "Top": "btop"
       "Lazygit": "lazygit"
     # enabledActions: [newTab, runCommand, cmd, terminal]   # full names or families (cmd, terminal)
+
+  # --- Rex (superlogical.com/rex) ---
+  # Sessions (a session with one pane is one row) and each pane of larger sessions, on
+  # this Mac and on saved remote hosts (listed through each host's own server); the
+  # hosts; New Session, New Tab, Run Command, Send to Pane, Close Session,
+  # rex/reloadConfig. Navigate Rex… steps through host › session › tab, each list
+  # narrowed to the pick before (the host step only with saved hosts); a URI or alias can
+  # name them: vibeshed://rex/navigate?host=studio&session=api&tab=2 (ids, names or a tab
+  # number; no tab means the one the session shows). A program that reports its status
+  # (OSC 7501) shows it, and one blocked on you ranks first. Going to a pane focuses it in
+  # its tab, and opens that tab only with Rex's Remote Control on (Settings › General);
+  # otherwise Rex shows the pane's session on the tab it last showed. Theming and fonts
+  # are the theme module's `rex` target.
+  rex:
+    maxResults: 20
+    showCWD: true
+    listPanes: true
+    showHosts: true
+    exposeActions: false   # Rex's own command palette (Split Pane Right, …) as rows
+    # Each opens a new tab whose shell stays open, or a new session on `host`.
+    commands:
+      "Top": "btop"
+      "Prod logs": { command: "journalctl -f", host: "studio" }
+    # Lua scripts run with `rex do`, e.g. one that opens a project's session and splits.
+    # layouts:
+    #   "Dev": "~/.config/rex/layouts/dev.lua"
+    # enabledActions: [newSession, runCommand, session, pane]   # full names or families
 
   # --- Terminal.app (theming is the theme module's `terminal` target) ---
   # New Window, Run Command and the commands below, each in a new window (Terminal's

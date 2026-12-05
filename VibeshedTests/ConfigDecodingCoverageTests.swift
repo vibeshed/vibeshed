@@ -120,6 +120,16 @@ final class ConfigDecodingCoverageTests: XCTestCase {
             $0.commands = ["a": "b"]
             $0.enabledActions = ["x"]
         })
+        try assertRoundTrip(changed(RexConfig()) {
+            $0.maxResults = 1
+            $0.showCWD = false
+            $0.listPanes = false
+            $0.showHosts = false
+            $0.exposeActions = true
+            $0.commands = ["a": RexCommand(command: "b", host: "h", session: "s", folder: "/f")]
+            $0.layouts = ["l": "~/l.lua"]
+            $0.enabledActions = ["x"]
+        })
         try assertRoundTrip(changed(TerminalConfig()) {
             $0.commands = ["a": "b"]
             $0.enabledActions = ["x"]
@@ -269,6 +279,7 @@ private extension ConfigDecodingCoverageTests {
             "zed": ModuleSection(RecentProjectsModule<ZedProvider>.self),
             "iterm": ModuleSection(ITermModule.self),
             "ghostty": ModuleSection(GhosttyModule.self),
+            "rex": ModuleSection(RexModule.self),
             "terminal": ModuleSection(TerminalModule.self),
             "anthropic": ModuleSection(AISessionsModule<AnthropicProvider>.self),
             "openai": ModuleSection(AISessionsModule<OpenAIProvider>.self),
