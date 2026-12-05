@@ -135,54 +135,61 @@ final class ModuleRegistry {
         await eventBus.publish(.moduleUnregistered(id))
     }
 
-    private let moduleQueryTimeout: TimeInterval = 2.0
+    /// How long one module gets to list its actions; the picker goes on without the
+    /// ones that take longer. Tests shorten it.
+    @ObservationIgnored var moduleQueryTimeout: TimeInterval = 2.0
 
     /// Fetches the full catalog from query-independent modules (the vast majority).
     /// Called once per picker session and on module-change events — not per keystroke.
     func catalogActions(scoring: ScoringContext) async -> [any Action] {
         let signpostState = Log.signposter.beginInterval("ModuleCatalog")
         defer { Log.signposter.endInterval("ModuleCatalog", signpostState) }
-        let catalogModules = modules.values.filter { !type(of: $0).isQueryDependent }
-        return await fanOut(modules: Array(catalogModules), query: "", scoring: scoring)
+        let catalogModules = modules.filter { !type(of: $0.value).isQueryDependent }
+        return await fanOut(modules: catalogModules, query: "", scoring: scoring)
     }
 
     /// Queries modules whose actions are computed from the query text (e.g. math).
     /// Called per keystroke — these modules must be fast.
     func searchActions(query: String, scoring: ScoringContext) async -> [any Action] {
-        let searchModules = modules.values.filter { type(of: $0).isQueryDependent }
+        let searchModules = modules.filter { type(of: $0.value).isQueryDependent }
         guard !searchModules.isEmpty else { return [] }
-        return await fanOut(modules: Array(searchModules), query: query, scoring: scoring)
+        return await fanOut(modules: searchModules, query: query, scoring: scoring)
     }
 
+    /// Asks every module at once and returns when each has answered or run out of time,
+    /// whichever comes first. A module's whole turn is timed, `isEnabled` included: an
+    /// actor still busy with the last request wouldn't answer that either.
     private func fanOut(
-        modules allModules: [any Module],
+        modules byID: [String: any Module],
         query: String,
         scoring: ScoringContext
     ) async -> [any Action] {
         let timeout = moduleQueryTimeout
 
         return await withTaskGroup(of: [any Action].self) { group in
-            for module in allModules {
+            for (moduleID, module) in byID {
                 group.addTask {
-                    guard await module.isEnabled else { return [] }
-                    let moduleID = await module.id
                     let start = CFAbsoluteTimeGetCurrent()
                     do {
-                        let actions = try await withThrowingTimeout(seconds: timeout) {
-                            await module.provideActions(query: query, scoring: scoring)
+                        let listed: [any Action]? = try await withThrowingTimeout(seconds: timeout) {
+                            guard await module.isEnabled else { return nil }
+                            return await module.provideActions(query: query, scoring: scoring)
                         }
+                        guard let actions = listed else { return [] }
                         let ms = (CFAbsoluteTimeGetCurrent() - start) * 1000
                         let count = actions.count
                         Log.perf.debug(
                             "\(moduleID, privacy: .public): \(ms, format: .fixed(precision: 1))ms (\(count) actions)"
                         )
                         return actions
-                    } catch {
+                    } catch is TimeoutError {
                         let ms = (CFAbsoluteTimeGetCurrent() - start) * 1000
                         Log.perf.warning(
                             "\(moduleID, privacy: .public): timed out after \(ms, format: .fixed(precision: 1))ms"
                         )
                         return []
+                    } catch {
+                        return [] // The catalog load itself was cancelled.
                     }
                 }
             }
@@ -333,25 +340,5 @@ final class ModuleRegistry {
                 }
             }
         }
-    }
-}
-
-// MARK: - Timeout Utility
-
-private func withThrowingTimeout<T: Sendable>(
-    seconds: TimeInterval,
-    operation: @escaping @Sendable () async -> T
-) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask { await operation() }
-        group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw CancellationError()
-        }
-        guard let result = try await group.next() else {
-            throw CancellationError()
-        }
-        group.cancelAll()
-        return result
     }
 }
