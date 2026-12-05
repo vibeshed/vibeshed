@@ -95,6 +95,7 @@ enum WallpaperRenderer {
         .polyhedra: { $0.paintPolyhedra() }, .maze: { $0.paintMaze() }, .dither: { $0.paintDither() },
         .pipes: { $0.paintPipes() }, .pebbles: { $0.paintPebbles() }, .macpattern: { $0.paintDesktopPattern() },
         .pinstripe: { $0.paintPinstripes() }, .clouds: { $0.paintClouds() }, .azul: { $0.paintAzul() },
+        .bliss: { $0.paintBliss() },
         .winpattern: { $0.paintWindowsPattern() }, .boing: { $0.paintBoing() }, .rain: { $0.paintRain() },
         .solid: { $0.fill($0.palette.background) },
     ]

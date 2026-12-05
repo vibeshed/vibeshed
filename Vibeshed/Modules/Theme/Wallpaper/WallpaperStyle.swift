@@ -8,7 +8,7 @@ enum WallpaperStyle: String, CaseIterable, Sendable {
     case flow, lens, papercut, automata, chladni, cuttingmat
     case leaves, warp, ascii, polyhedra, maze, dither, pipes
     case pebbles, macpattern, pinstripe
-    case clouds, azul, winpattern, boing, rain
+    case clouds, azul, bliss, winpattern, boing, rain
     case solid
 
     /// Config value that picks a style per theme (stable, so each theme keeps its look).
@@ -57,7 +57,7 @@ enum WallpaperStyle: String, CaseIterable, Sendable {
 
     /// Recreations of one system's desktop, kept out of `auto`.
     var isPeriodPiece: Bool {
-        isPixelBitmap || self == .azul
+        isPixelBitmap || self == .azul || self == .bliss
     }
 
     var displayName: String {
@@ -100,6 +100,7 @@ enum WallpaperStyle: String, CaseIterable, Sendable {
         case .pinstripe: "Platinum Pinstripes"
         case .clouds: "Clouds"
         case .azul: "Azul"
+        case .bliss: "Bliss"
         case .winpattern: "Windows Pattern"
         case .boing: "Boing Ball"
         case .rain: "Digital Rain"
@@ -147,6 +148,7 @@ enum WallpaperStyle: String, CaseIterable, Sendable {
         case .pinstripe: "Platinum's thin horizontal pinstripes, easing in tone down the screen"
         case .clouds: "Windows 95's cloudy sky, in chunky pixels dithered down to 15-bit color"
         case .azul: "Twisting ribbons of light over deep blue, after Windows XP's Azul"
+        case .bliss: "Windows XP's green hill and blue sky as soft folds, after Basic Apple Guy's macOS Bliss"
         case .winpattern: "A one-bit 8×8 desktop pattern from Windows 3.0 and 95, drawn over the desktop color"
         case .boing: "The Amiga Boing Ball: a checkered sphere before a grid, in 12-bit color"
         case .rain: "QNX Photon's screen saver: columns of glyphs raining down the screen"
@@ -194,6 +196,7 @@ enum WallpaperStyle: String, CaseIterable, Sendable {
         case .pinstripe: "line.3.horizontal"
         case .clouds: "cloud"
         case .azul: "light.ribbon"
+        case .bliss: "photo"
         case .winpattern: "square.grid.4x3.fill"
         case .boing: "circle.grid.cross"
         case .rain: "text.alignleft"
