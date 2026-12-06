@@ -25,6 +25,38 @@ enum AILaunch {
 
     // MARK: - Terminal
 
+    /// The terminals CLI sessions run in, by the names `terminalApp` takes.
+    enum Terminal: String, CaseIterable {
+        case iterm
+        case terminal
+        case rex
+
+        /// The app `inTerminal` scripts.
+        var bundleID: String {
+            switch self {
+            case .iterm: ITermTarget.bundleID
+            case .terminal: TerminalTarget.bundleID
+            case .rex: RexApp.bundleID
+            }
+        }
+
+        /// The configured terminal; without one, iTerm when it's installed, else Terminal.
+        static func named(_ terminalApp: String?) -> Terminal {
+            terminalApp.flatMap(Terminal.init(rawValue:)) ?? detect()
+        }
+
+        private static func detect() -> Terminal {
+            FileManager.default.fileExists(atPath: "/Applications/iTerm.app") ? .iterm : .terminal
+        }
+    }
+
+    /// The error for a `terminalApp` no terminal goes by, nil for a valid one.
+    static func terminalAppError(_ terminalApp: String?) -> String? {
+        guard let terminalApp, Terminal(rawValue: terminalApp) == nil else { return nil }
+        let valid = Terminal.allCases.map(\.rawValue).joined(separator: ", ")
+        return "Invalid terminalApp: '\(terminalApp)'. Valid: \(valid)"
+    }
+
     /// Runs `command` in a new tab of the user's terminal, optionally `cd`-ing first.
     /// Fire-and-forget: dispatched off the calling actor so a slow AppleScript never
     /// blocks the picker.
@@ -33,12 +65,7 @@ enum AILaunch {
         cwd: String?,
         terminalApp: String?
     ) {
-        let terminal = terminalApp ?? detectTerminal()
-        let script = terminalScript(
-            terminal: terminal,
-            command: command.escapedForAppleScript,
-            cwd: cwd
-        )
+        let script = terminalScript(Terminal.named(terminalApp), command: command, cwd: cwd)
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try AppleScriptRunner.runSync(script)
@@ -50,14 +77,15 @@ enum AILaunch {
         }
     }
 
-    private static func terminalScript(
-        terminal: String,
-        command: String,
-        cwd: String?
-    ) -> String {
-        terminal == "iterm"
-            ? itermScript(command: command, cwd: cwd)
-            : terminalAppScript(command: command, cwd: cwd)
+    /// `command` as written, for a shell; `cwd` an unquoted path.
+    static func terminalScript(_ terminal: Terminal, command: String, cwd: String?) -> String {
+        switch terminal {
+        case .iterm: itermScript(command: command.escapedForAppleScript, cwd: cwd)
+        case .terminal: terminalAppScript(command: command.escapedForAppleScript, cwd: cwd)
+        // A new tab in the session Rex shows (a new session when it shows none),
+        // started in `cwd`.
+        case .rex: RexApp.runCommandScript(command, session: nil, folder: cwd)
+        }
     }
 
     private static func itermScript(command: String, cwd: String?) -> String {
@@ -99,14 +127,9 @@ enum AILaunch {
         """
     }
 
-    private static func detectTerminal() -> String {
-        FileManager.default.fileExists(atPath: "/Applications/iTerm.app")
-            ? "iterm" : "terminal"
-    }
-
     /// The app `inTerminal` scripts for a config's `terminalApp`.
     static func terminalBundleID(for terminalApp: String?) -> String {
-        (terminalApp ?? detectTerminal()) == "iterm" ? ITermTarget.bundleID : "com.apple.Terminal"
+        Terminal.named(terminalApp).bundleID
     }
 
     // MARK: - Apps and URLs

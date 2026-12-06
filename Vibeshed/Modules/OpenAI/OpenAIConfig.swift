@@ -21,7 +21,7 @@ struct OpenAIConfig: AIProviderConfig {
     /// Custom path to the `codex` CLI binary.
     var codexPath: String?
 
-    /// Terminal app for CLI sessions: "iterm" or "terminal".
+    /// Terminal app for CLI sessions: "iterm", "terminal" or "rex".
     var terminalApp: String?
 
     init() {}

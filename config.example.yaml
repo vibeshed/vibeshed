@@ -752,6 +752,8 @@ modules:
     # to Claude Desktop, or a desktop session dropped into a terminal). Doubles
     # the number of session rows, so off by default.
     showAlternateResume: false
+    # Where CLI sessions run: "iterm", "terminal" or "rex" (a new tab in the session
+    # Rex shows). Without it, iTerm when it's installed, else Terminal.
     terminalApp: "iterm"
     # claudePath: "/opt/homebrew/bin/claude"  # custom CLI path (auto-detected)
 
@@ -764,7 +766,7 @@ modules:
     # Start new sessions in a terminal instead of the Codex app. Existing
     # sessions always reopen in the app, the only surface addressable by id.
     newSessionInTerminal: false
-    terminalApp: "iterm"
+    terminalApp: "iterm"     # or "terminal" or "rex", as in anthropic
     # codexPath: "/opt/homebrew/bin/codex"    # custom CLI path (auto-detected)
 
   # --- OpenCode (OpenCode CLI + OpenCode desktop app) ---
@@ -775,7 +777,7 @@ modules:
     showLaunchers: true
     # Sessions always resume in a terminal (opencode --session <id>): the
     # desktop app has no URL that opens a session.
-    terminalApp: "iterm"
+    terminalApp: "iterm"     # or "terminal" or "rex", as in anthropic
     # opencodePath: "/opt/homebrew/bin/opencode"  # custom CLI path (auto-detected)
 
   # --- Telegram ---

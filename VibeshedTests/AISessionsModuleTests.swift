@@ -54,7 +54,52 @@ final class AISessionsModuleTests: XCTestCase {
     func testRejectsUnknownTerminalApp() {
         var config = AnthropicConfig()
         config.terminalApp = "kitty"
-        XCTAssertFalse(AnthropicProvider.validate(config).isValid)
+        XCTAssertEqual(
+            AnthropicProvider.validate(config).errors, ["Invalid terminalApp: 'kitty'. Valid: iterm, terminal, rex"]
+        )
+    }
+
+    func testAcceptsEveryTerminal() {
+        for terminal in ["iterm", "terminal", "rex"] {
+            var anthropic = AnthropicConfig()
+            anthropic.terminalApp = terminal
+            var openAI = OpenAIConfig()
+            openAI.terminalApp = terminal
+            var openCode = OpenCodeConfig()
+            openCode.terminalApp = terminal
+            XCTAssertTrue(AnthropicProvider.validate(anthropic).isValid, terminal)
+            XCTAssertTrue(OpenAIProvider.validate(openAI).isValid, terminal)
+            XCTAssertTrue(OpenCodeProvider.validate(openCode).isValid, terminal)
+        }
+    }
+
+    // MARK: - Terminal scripts
+
+    /// A new tab in the session Rex shows, started in the folder: Rex takes the path
+    /// as it is, and the command as the shell gets it, quoted for AppleScript once.
+    func testRexRunsTheCommandInANewTab() {
+        let script = AILaunch.terminalScript(
+            .rex, command: #"claude 'fix "it"'"#, cwd: "/Users/me/My Project"
+        )
+        XCTAssertEqual(script, """
+        tell application id "\(RexApp.bundleID)"
+            run command "claude 'fix \\"it\\"'" at "/Users/me/My Project"
+            activate
+        end tell
+        """)
+        let home = AILaunch.terminalScript(.rex, command: "codex", cwd: nil)
+        XCTAssertTrue(home.contains(#"    run command "codex"\#n"#), home)
+    }
+
+    func testITermAndTerminalScriptsKeepTheirQuoting() {
+        let command = #"claude "hi""#
+        XCTAssertTrue(
+            AILaunch.terminalScript(.iterm, command: command, cwd: nil).contains(#"write text "claude \"hi\"""#)
+        )
+        XCTAssertTrue(
+            AILaunch.terminalScript(.terminal, command: command, cwd: "/tmp")
+                .contains(#"do script "cd /tmp && claude \"hi\"""#)
+        )
     }
 
     // MARK: - Anthropic deeplinks

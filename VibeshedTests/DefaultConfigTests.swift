@@ -150,6 +150,22 @@ final class DefaultConfigTests: XCTestCase {
         XCTAssertEqual(homebrew.brewPath, "/usr/local/bin/brew")
     }
 
+    /// Rex is found by its app, which carries the `rex` CLI the module drives.
+    func testEnablesRexWhenItsInstalled() throws {
+        let detected = SoftwareIntegration.detect(in: SoftwareEnvironment(
+            isAppInstalled: { $0 == RexApp.bundleID },
+            fileExists: { _ in false },
+            homeDirectory: "/Users/test"
+        ))
+        XCTAssertEqual(detected.map(\.moduleID), ["rex"])
+        XCTAssertEqual(detected.first?.software, ["Rex"])
+
+        let yaml = DefaultConfig.yaml(detected: detected)
+        XCTAssertTrue(yaml.contains("\n  rex:"), "enabled, not commented out")
+        XCTAssertNotNil(try ConfigManager.parseYAML(yaml).moduleConfigs["rex"])
+        XCTAssertTrue(bareMac.contains("\n  # rex:"), "listed commented out without Rex")
+    }
+
     /// Everything that isn't enabled is listed commented out, ready to uncomment.
     func testListsEveryOtherModuleCommentedOut() throws {
         let listed = DefaultConfig.optionalModules.map(\.moduleID) + SoftwareIntegration.all.map(\.moduleID)
