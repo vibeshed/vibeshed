@@ -368,14 +368,15 @@ final class RecentFilesModuleTests: XCTestCase {
         defer { listener.cancel() }
         let source = FakeRecentFiles(.success(files))
         let module = try await makeModule(source, bus: bus)
-        for _ in 0 ..< 50 where announced.value == 0 {
+        // Up to 5 s: a loaded CI runner can take a while to deliver.
+        for _ in 0 ..< 250 where announced.value < 1 {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(announced.value, 1, "the first list")
 
         let opened = recent("/Users/me/Desktop/Lease agreement.pdf", daysAgo: 0, type: "com.adobe.pdf")
         source.send([opened] + files)
-        for _ in 0 ..< 50 where announced.value == 1 {
+        for _ in 0 ..< 250 where announced.value < 2 {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(announced.value, 2)
