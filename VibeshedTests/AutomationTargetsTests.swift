@@ -42,5 +42,6 @@ final class AutomationTargetsTests: XCTestCase {
     func testAIModulesScriptTheConfiguredTerminal() {
         XCTAssertEqual(AILaunch.terminalBundleID(for: "terminal"), "com.apple.Terminal")
         XCTAssertEqual(AILaunch.terminalBundleID(for: "iterm"), ITermTarget.bundleID)
+        XCTAssertEqual(AILaunch.terminalBundleID(for: "rex"), RexApp.bundleID)
     }
 }

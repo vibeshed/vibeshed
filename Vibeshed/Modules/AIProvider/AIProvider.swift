@@ -11,7 +11,7 @@ protocol AIProviderConfig: Codable, Sendable, Equatable {
     var enabledActions: Set<String>? { get }
     /// Which of the vendor's surfaces to scan, by `AISessionSource.id`.
     var sources: [String] { get }
-    /// "iterm" or "terminal" for CLI sessions; nil picks iTerm when it's installed.
+    /// "iterm", "terminal" or "rex" for CLI sessions; nil picks iTerm when it's installed.
     var terminalApp: String? { get }
 }
 
@@ -68,7 +68,8 @@ extension AIProvider {
         validateCommon(config)
     }
 
-    /// Checks `maxResults` bounds and that every `sources:` entry names a real surface.
+    /// Checks `maxResults` bounds, that every `sources:` entry names a real surface, and
+    /// that `terminalApp` names a terminal.
     static func validateCommon(_ config: Config) -> ConfigValidationResult {
         var errors: [String] = []
         if config.maxResults < 1 || config.maxResults > 100 {
@@ -79,6 +80,9 @@ extension AIProvider {
             errors.append(
                 "Invalid source: '\(source)'. Valid: \(valid.sorted().joined(separator: ", "))"
             )
+        }
+        if let error = AILaunch.terminalAppError(config.terminalApp) {
+            errors.append(error)
         }
         return errors.isEmpty ? .valid : .invalid(errors)
     }

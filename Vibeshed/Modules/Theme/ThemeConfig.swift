@@ -225,6 +225,7 @@ enum ThemeTargetID: String, CaseIterable, Sendable {
     case wallpaper
     case iterm
     case ghostty
+    case rex
     case terminal
     case vscode
     case zed
@@ -245,6 +246,6 @@ enum ThemeTargetID: String, CaseIterable, Sendable {
 /// Keys accepted under a theme's `apps:` map.
 enum ThemeAppOverride {
     static let keys: Set<String> = [
-        "vscode", "zed", "jetbrains", "iterm", "ghostty", "terminal", "neovim", "claude", "github",
+        "vscode", "zed", "jetbrains", "iterm", "ghostty", "rex", "terminal", "neovim", "claude", "github",
     ]
 }

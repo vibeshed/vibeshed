@@ -16,7 +16,7 @@ struct OpenCodeConfig: AIProviderConfig {
     /// Custom path to the `opencode` CLI binary.
     var opencodePath: String?
 
-    /// Terminal app for CLI sessions: "iterm" or "terminal".
+    /// Terminal app for CLI sessions: "iterm", "terminal" or "rex".
     var terminalApp: String?
 
     init() {}

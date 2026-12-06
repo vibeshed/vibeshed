@@ -34,13 +34,6 @@ struct AnthropicProvider: AIProvider {
         {
             errors.append("claudePath does not exist: \(path)")
         }
-        if let terminal = config.terminalApp,
-           !["iterm", "terminal"].contains(terminal)
-        {
-            errors.append(
-                "Invalid terminalApp: '\(terminal)'. Valid: iterm, terminal"
-            )
-        }
         return errors.isEmpty ? .valid : .invalid(errors)
     }
 

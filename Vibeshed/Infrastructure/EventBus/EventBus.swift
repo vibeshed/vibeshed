@@ -10,26 +10,18 @@ actor EventBus {
         }
     }
 
+    /// A stream of every event published from now on: the subscriber is in place before
+    /// this returns, so an event published right after isn't missed.
     func subscribe() -> (id: UUID, stream: AsyncStream<AppEvent>) {
         let id = UUID()
-        let stream = AsyncStream<AppEvent> { continuation in
-            continuation.onTermination = { [weak self] _ in
-                Task { [weak self] in
-                    await self?.removeContinuation(for: id)
-                }
-            }
+        let (stream, continuation) = AsyncStream.makeStream(of: AppEvent.self)
+        continuation.onTermination = { [weak self] _ in
             Task { [weak self] in
-                await self?.storeContinuation(continuation, for: id)
+                await self?.removeContinuation(for: id)
             }
         }
-        return (id, stream)
-    }
-
-    private func storeContinuation(
-        _ continuation: AsyncStream<AppEvent>.Continuation,
-        for id: UUID
-    ) {
         continuations[id] = continuation
+        return (id, stream)
     }
 
     private func removeContinuation(for id: UUID) {
