@@ -28,7 +28,7 @@ final class VintageWallpaperTests: XCTestCase {
 
     func testThemesDefaultToTheirOwnWallpapers() {
         let styles = BuiltInThemes.vintage.map { $0.wallpaperStyle.flatMap(WallpaperStyle.init(rawValue:)) }
-        XCTAssertEqual(styles, [.clouds, .azul, .boing, .boing, .rain])
+        XCTAssertEqual(styles, [.clouds, .bliss, .boing, .boing, .rain])
         for theme in BuiltInThemes.vintage {
             XCTAssertNoThrow(try ThemePalette.resolve(theme.colors, mode: theme.mode), theme.name)
             // Listed as shipped: with the macOS settings classic desktops get (menu bar
@@ -84,6 +84,32 @@ final class VintageWallpaperTests: XCTestCase {
         XCTAssertEqual(counts.max { $0.value < $1.value }?.key, 0x7979A7, "mostly desktop")
         XCTAssertTrue(counts.keys.contains(0xFFFFFF), "white heads on a light desktop")
         XCTAssertTrue(WallpaperCanvas.rainGlyphs.allSatisfy { $0.count == 7 && $0.allSatisfy { $0 < 32 } })
+    }
+
+    func testBlissIsASkyOverAHillWithACrispCrest() throws {
+        let (width, height) = (480, 300)
+        let painted = try draw(BuiltInThemes.windowsXP, .bliss, width: width, height: height).map(channels)
+        func mean(_ rows: Range<Int>) -> [Int] {
+            let pixels = painted[rows.lowerBound * width ..< rows.upperBound * width]
+            return (0 ..< 3).map { channel in pixels.reduce(0) { $0 + $1[channel] } / pixels.count }
+        }
+        let sky = mean(0 ..< height / 5), ground = mean(height * 4 / 5 ..< height)
+        XCTAssertTrue(sky[2] > sky[1] && sky[1] > sky[0], "blue sky: \(sky)")
+        XCTAssertTrue(ground[1] > ground[0] && ground[1] > ground[2], "green hill: \(ground)")
+        // The near hill is the theme's grass, not its green.
+        let hill = painted[height * 7 / 10 * width + width / 10]
+        XCTAssertTrue(zip(hill, [0x8B, 0xBD, 0x00]).allSatisfy { abs($0 - $1) <= 6 }, "\(hill)")
+        // Its crest against the pale band is a sharp edge, not a gradient.
+        let column = (height * 2 / 5 ..< height * 3 / 5).map { painted[$0 * width + width / 20].reduce(0, +) / 3 }
+        XCTAssertGreaterThan(zip(column, column.dropFirst(2)).map { abs($0 - $1) }.max() ?? 0, 60)
+    }
+
+    func testBlissTurnsToNightOnDarkThemes() throws {
+        let theme = try XCTUnwrap(BuiltInThemes.all.first { $0.name == "Tokyo Night" })
+        let painted = try draw(theme, .bliss).map(channels)
+        let lightness = painted.map { $0.reduce(0, +) / 3 }
+        XCTAssertLessThan(lightness.reduce(0, +) / lightness.count, 80, "a night sky")
+        XCTAssertTrue(painted.allSatisfy { $0[2] + 8 >= max($0[0], $0[1]) }, "navy, hills included")
     }
 
     func testAzulIsBlueWithBrightRibbons() throws {

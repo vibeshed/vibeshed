@@ -2,7 +2,8 @@ import Foundation
 
 /// Windows 95 and XP, the Amiga's Workbench and QNX's Photon microGUI. UI colors are the
 /// systems' own: Windows 95's 3D greys (#C0C0C0), navy selection and teal desktop, with the
-/// 16-color VGA palette; XP's Luna face (#ECE9D8), #316AC5 selection and #3A6EA5 desktop;
+/// 16-color VGA palette; XP's Luna face (#ECE9D8), #316AC5 selection and #3A6EA5 desktop,
+/// with Bliss's sky and hill as the macOS rendition paints them (#62B4E0, #8BBD00);
 /// Workbench 1.3's four colors (#0055AA, #000022, #FFFFFF, #FF8800) and 2.0–3.1's (#AAAAAA,
 /// black, white, #6688BB), every Amiga hue kept to its 12-bit palette; Photon's #D8D8D8
 /// widgets, #5C8BDF / #B1C1D9 title bars (its `wm.cfg` defaults) and the #7979A7 desktop of
@@ -40,8 +41,8 @@ extension BuiltInThemes {
         colors: [
             "background": "#ffffff", "foreground": "#000000", "bright_foreground": "#000000",
             "accent": "#0054e3", "cursor": "#000000", "selection_background": "#316ac5",
-            "selection_foreground": "#ffffff", "muted": "#8a8778", "desktop": "#3a6ea5", "sky": "#3f86e3",
-            "highlight": "#c1d2ee",
+            "selection_foreground": "#ffffff", "muted": "#8a8778", "desktop": "#3a6ea5", "sky": "#62b4e0",
+            "grass": "#8bbd00", "highlight": "#c1d2ee",
             "lighter_background": "#f5f4ea", "dark_background": "#ece9d8", "darker_background": "#aca899",
             "color0": "#000000", "color7": "#ece9d8", "color8": "#aca899", "color15": "#ffffff",
             "red": "#c42b1c", "orange": "#c86400", "brown": "#7a4a1d", "yellow": "#957700",
@@ -49,9 +50,9 @@ extension BuiltInThemes {
             "bright_red": "#e0493a", "bright_yellow": "#b89400", "bright_green": "#3fae3f",
             "bright_cyan": "#199fb3", "bright_blue": "#3d8ef0", "bright_magenta": "#b85cc4",
         ],
-        wallpaperStyle: WallpaperStyle.azul.rawValue,
-        icon: "light.ribbon",
-        keywords: ["windows", "xp", "windows xp", "luna", "microsoft", "azul", "retro"]
+        wallpaperStyle: WallpaperStyle.bliss.rawValue,
+        icon: "photo",
+        keywords: ["windows", "xp", "windows xp", "luna", "microsoft", "bliss", "retro"]
     )
 
     /// Workbench 1.3's blue screen, orange highlights, white text and near-black.

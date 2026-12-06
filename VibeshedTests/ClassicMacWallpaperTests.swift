@@ -83,7 +83,7 @@ final class ClassicMacWallpaperTests: XCTestCase {
         let bitmaps = WallpaperStyle.allCases.filter(\.isPixelBitmap)
         XCTAssertEqual(Set(bitmaps), [.pebbles, .macpattern, .pinstripe, .clouds, .winpattern, .boing, .rain])
         let pieces = WallpaperStyle.allCases.filter(\.isPeriodPiece)
-        XCTAssertEqual(Set(pieces), Set(bitmaps).union([.azul]))
+        XCTAssertEqual(Set(pieces), Set(bitmaps).union([.azul, .bliss]))
         XCTAssertTrue(pieces.allSatisfy { !WallpaperStyle.varied.contains($0) })
         let optIn: Set<WallpaperStyle> = [.flow, .lens, .papercut, .automata, .chladni, .cuttingmat]
         XCTAssertTrue(optIn.allSatisfy { !WallpaperStyle.varied.contains($0) }, "styles added later are opt-in")
