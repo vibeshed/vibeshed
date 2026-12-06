@@ -1,6 +1,6 @@
 cask "vibeshed" do
-  version "0.15.0"
-  sha256 "6f6207fc555259b0b5e3e9d10a682afb81da20d0cc6c1d9072eefbc4246e3045"
+  version "0.16.0"
+  sha256 "a39b8bf5a5903bca668fc096198f0f7df076acfab9402d4f4744e3c34a8f835a"
 
   url "https://github.com/vibeshed/vibeshed/releases/download/v#{version}/Vibeshed-#{version}.zip"
   name "Vibeshed"
